@@ -5,12 +5,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Pipeline &#8212; phrosty 0.1.dev1+ge12d9143b documentation</title>
+    <title>Pipeline &#8212; phrosty 0.1.dev1+gc984b70f1 documentation</title>
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=5ecbeea2" />
     <link rel="stylesheet" type="text/css" href="../_static/basic.css?v=5a6b8c39" />
     <link rel="stylesheet" type="text/css" href="../_static/alabaster.css?v=f3bc516d" />
     <link rel="stylesheet" type="text/css" href="../_static/graphviz.css?v=4ae1632d" />
-    <script src="../_static/documentation_options.js?v=9c25fca9"></script>
+    <script src="../_static/documentation_options.js?v=023046fb"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <link rel="index" title="Index" href="../genindex.html" />
@@ -236,7 +236,7 @@ aggregate dictionary for the entire light curve.</p>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p><strong>sfftifier</strong> – Use this object for futher SFFT work.  Be sure to
+<dd class="field-even"><p><strong>sfftifier</strong> – Use this object for further SFFT work.  Be sure to
 dereference it to free the prodigious amount of memory it
 allcoates.</p>
 </dd>
@@ -317,30 +317,24 @@ Write the output to a csv as a table.</p>
 <dd><p>”
 Do photometry on a difference image generated from sci_image
 and templ_image. Collect the output in a dictionary.</p>
-<section id="parmaeters">
-<h2>Parmaeters<a class="headerlink" href="#parmaeters" title="Link to this heading">¶</a></h2>
-<blockquote>
-<div><dl class="simple">
-<dt>sci_image: PipelineImage</dt><dd><p>science image wrapper</p>
-</dd>
-<dt>temp_image: PipelineImage</dt><dd><p>template image wrapper</p>
-</dd>
-<dt>ap_r: float, default 4</dt><dd><p>Radius of aperture to use in aperture photometry.</p>
-</dd>
-</dl>
-</div></blockquote>
 <dl class="field-list simple">
-<dt class="field-odd">returns<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>results_dict</strong> – Dictionary with keys sci_name, templ_name, success, ra,
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>sci_image</strong> (<a class="reference internal" href="phrosty.pipeline.PipelineImage.html#phrosty.pipeline.PipelineImage" title="phrosty.pipeline.PipelineImage"><em>PipelineImage</em></a>) – science image wrapper</p></li>
+<li><p><strong>temp_image</strong> (<a class="reference internal" href="phrosty.pipeline.PipelineImage.html#phrosty.pipeline.PipelineImage" title="phrosty.pipeline.PipelineImage"><em>PipelineImage</em></a>) – template image wrapper</p></li>
+<li><p><strong>ap_r</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>, </em><em>default 4</em>) – Radius of aperture to use in aperture photometry.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>results_dict</strong> – Dictionary with keys sci_name, templ_name, success, ra,
 dec, mjd, band, observation_id, sca, template_observation_id,
 template_sca, zpt, aperture_sum, flux_fit, flux_fit_err,
 mag_fit, and mag_fit_err.</p>
 </dd>
-<dt class="field-even">rtype<span class="colon">:</span></dt>
-<dd class="field-even"><p>dict</p>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)">dict</a></p>
 </dd>
 </dl>
-</section>
 </dd></dl>
 
 <dl class="py method">

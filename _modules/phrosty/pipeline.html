@@ -4,12 +4,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>phrosty.pipeline &#8212; phrosty 0.1.dev1+ge12d9143b documentation</title>
+    <title>phrosty.pipeline &#8212; phrosty 0.1.dev1+gc984b70f1 documentation</title>
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=5ecbeea2" />
     <link rel="stylesheet" type="text/css" href="../../_static/basic.css?v=5a6b8c39" />
     <link rel="stylesheet" type="text/css" href="../../_static/alabaster.css?v=f3bc516d" />
     <link rel="stylesheet" type="text/css" href="../../_static/graphviz.css?v=4ae1632d" />
-    <script src="../../_static/documentation_options.js?v=9c25fca9"></script>
+    <script src="../../_static/documentation_options.js?v=023046fb"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <link rel="index" title="Index" href="../../genindex.html" />
@@ -662,7 +662,7 @@
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
 <span class="sd">          sfftifier: SpaceSFFT_Flow</span>
-<span class="sd">            Use this object for futher SFFT work.  Be sure to</span>
+<span class="sd">            Use this object for further SFFT work.  Be sure to</span>
 <span class="sd">            dereference it to free the prodigious amount of memory it</span>
 <span class="sd">            allcoates.</span>
 
@@ -791,7 +791,7 @@
 <span class="sd">        Do photometry on a difference image generated from sci_image</span>
 <span class="sd">        and templ_image. Collect the output in a dictionary.</span>
 
-<span class="sd">        Parmaeters</span>
+<span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
 <span class="sd">          sci_image: PipelineImage</span>
 <span class="sd">            science image wrapper</span>
@@ -1704,26 +1704,23 @@
 <span class="c1"># ======================================================================</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">():</span>
-    <span class="c1"># Run one arg pass just to get the config file, so we can augment</span>
-    <span class="c1">#   the full arg parser later with config options</span>
-    <span class="n">configparser</span> <span class="o">=</span> <span class="n">argparse</span><span class="o">.</span><span class="n">ArgumentParser</span><span class="p">(</span> <span class="n">add_help</span><span class="o">=</span><span class="kc">False</span> <span class="p">)</span>
-    <span class="n">configparser</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span> <span class="s1">'-c'</span><span class="p">,</span> <span class="s1">'--config-file'</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-                               <span class="n">help</span><span class="o">=</span><span class="p">(</span> <span class="s2">"Location of the .yaml config file; defaults to the value of the "</span>
-                                      <span class="s2">"SNPIT_CONFIG environment varaible."</span> <span class="p">)</span> <span class="p">)</span>
-    <span class="n">args</span><span class="p">,</span> <span class="n">leftovers</span> <span class="o">=</span> <span class="n">configparser</span><span class="o">.</span><span class="n">parse_known_args</span><span class="p">()</span>
+<span class="n">_HELP_FLAGS</span> <span class="o">=</span> <span class="p">(</span> <span class="s1">'-h'</span><span class="p">,</span> <span class="s1">'--help'</span> <span class="p">)</span>
 
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">cfg</span> <span class="o">=</span> <span class="n">Config</span><span class="o">.</span><span class="n">get</span><span class="p">(</span> <span class="n">args</span><span class="o">.</span><span class="n">config_file</span><span class="p">,</span> <span class="n">setdefault</span><span class="o">=</span><span class="kc">True</span> <span class="p">)</span>
-    <span class="k">except</span> <span class="ne">RuntimeError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
-        <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">)</span> <span class="o">==</span> <span class="s1">'No default config defined yet; run Config.init(configfile)'</span><span class="p">:</span>
-            <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">write</span><span class="p">(</span> <span class="s2">"Error, no configuration file defined.</span><span class="se">\n</span><span class="s2">"</span>
-                              <span class="s2">"Either run phrosty with -c &lt;configfile&gt;</span><span class="se">\n</span><span class="s2">"</span>
-                              <span class="s2">"or set the SNPIT_CONFIG environment variable.</span><span class="se">\n</span><span class="s2">"</span> <span class="p">)</span>
-            <span class="n">sys</span><span class="o">.</span><span class="n">exit</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="k">raise</span>
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_build_parser</span><span class="p">():</span>
+<span class="w">    </span><span class="sd">"""Build the argument parser with phrosty's own command-line options.</span>
+
+<span class="sd">    The options that come from the config file are not included; ``main``</span>
+<span class="sd">    adds them with ``Config.augment_argparse`` once a config is loaded.</span>
+
+<span class="sd">    Originally written by humans, split into its own function by Claude</span>
+<span class="sd">    Opus 5.5.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    argparse.ArgumentParser</span>
+
+<span class="sd">    """</span>
     <span class="n">parser</span> <span class="o">=</span> <span class="n">argparse</span><span class="o">.</span><span class="n">ArgumentParser</span><span class="p">()</span>
     <span class="c1"># Put in the config_file argument, even though it will never be found, so it shows up in help</span>
     <span class="n">parser</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span> <span class="s1">'-c'</span><span class="p">,</span> <span class="s1">'--config-file'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s2">"Location of the .yaml config file"</span> <span class="p">)</span>
@@ -1807,6 +1804,71 @@
     <span class="n">parser</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span> <span class="s1">'-s'</span><span class="p">,</span> <span class="s1">'--science-images'</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="nb">str</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
                          <span class="n">help</span><span class="o">=</span><span class="s2">"Path to file with, per line, ( path_to_image, observation_id, sca, mjd, band )"</span> <span class="p">)</span>
 
+    <span class="k">return</span> <span class="n">parser</span>
+
+
+<span class="n">_CONFIG_HOWTO</span> <span class="o">=</span> <span class="p">(</span> <span class="s2">"Set SNPIT_CONFIG (or use -c) to the phrosty config file, and SNPIT_DEFAULT_CONFIG "</span>
+                  <span class="s2">"to a standard Roman SNPIT config file; see the phrosty installation docs."</span> <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_config_problem</span><span class="p">(</span> <span class="n">err</span> <span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Say in plain words why the config could not be loaded.</span>
+
+<span class="sd">    Written by Claude Opus 5.5.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    err : Exception</span>
+<span class="sd">        The exception raised by ``Config.get``.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    str or None</span>
+<span class="sd">        The reason, or None if ``err`` is not one of the known config problems.</span>
+
+<span class="sd">    """</span>
+    <span class="n">msg</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span> <span class="n">err</span> <span class="p">)</span>
+    <span class="k">if</span> <span class="n">msg</span> <span class="o">==</span> <span class="s1">'No default config defined yet; run Config.init(configfile)'</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"no config file was given with -c, and SNPIT_CONFIG is not set"</span>
+    <span class="n">substitution</span> <span class="o">=</span> <span class="s1">'Failed to find substitution in '</span>
+    <span class="k">if</span> <span class="n">msg</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span> <span class="n">substitution</span> <span class="p">):</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"a config file uses an environment variable that is not set: </span><span class="si">{</span><span class="n">msg</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">substitution</span><span class="p">):]</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">return</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">():</span>
+<span class="w">    </span><span class="sd">"""Written by humans, with some minor edits and stuff split out to</span>
+<span class="sd">    other functions by Claude Opus 5.5.</span>
+<span class="sd">    """</span>
+
+    <span class="c1"># Run one arg pass just to get the config file, so we can augment</span>
+    <span class="c1">#   the full arg parser later with config options</span>
+    <span class="n">configparser</span> <span class="o">=</span> <span class="n">argparse</span><span class="o">.</span><span class="n">ArgumentParser</span><span class="p">(</span> <span class="n">add_help</span><span class="o">=</span><span class="kc">False</span> <span class="p">)</span>
+    <span class="n">configparser</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span> <span class="s1">'-c'</span><span class="p">,</span> <span class="s1">'--config-file'</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+                               <span class="n">help</span><span class="o">=</span><span class="p">(</span> <span class="s2">"Location of the .yaml config file; defaults to the value of the "</span>
+                                      <span class="s2">"SNPIT_CONFIG environment variable."</span> <span class="p">)</span> <span class="p">)</span>
+    <span class="n">args</span><span class="p">,</span> <span class="n">leftovers</span> <span class="o">=</span> <span class="n">configparser</span><span class="o">.</span><span class="n">parse_known_args</span><span class="p">()</span>
+    <span class="n">want_help</span> <span class="o">=</span> <span class="nb">any</span><span class="p">(</span> <span class="n">arg</span> <span class="ow">in</span> <span class="n">_HELP_FLAGS</span> <span class="k">for</span> <span class="n">arg</span> <span class="ow">in</span> <span class="n">leftovers</span> <span class="p">)</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">cfg</span> <span class="o">=</span> <span class="n">Config</span><span class="o">.</span><span class="n">get</span><span class="p">(</span> <span class="n">args</span><span class="o">.</span><span class="n">config_file</span><span class="p">,</span> <span class="n">setdefault</span><span class="o">=</span><span class="kc">True</span> <span class="p">)</span>
+    <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="n">problem</span> <span class="o">=</span> <span class="n">_config_problem</span><span class="p">(</span> <span class="n">e</span> <span class="p">)</span>
+        <span class="k">if</span> <span class="n">want_help</span><span class="p">:</span>
+            <span class="c1"># Help must work without a config: show phrosty's own options and say why the</span>
+            <span class="c1">#   config options are missing.</span>
+            <span class="n">parser</span> <span class="o">=</span> <span class="n">_build_parser</span><span class="p">()</span>
+            <span class="n">parser</span><span class="o">.</span><span class="n">epilog</span> <span class="o">=</span> <span class="p">(</span> <span class="s2">"Options set in the config file are not shown, because "</span>
+                              <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">problem</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="sa">f</span><span class="s1">'the config could not be read (</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s1">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s1">)'</span><span class="si">}</span><span class="s2">.  "</span>
+                              <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_CONFIG_HOWTO</span><span class="si">}</span><span class="s2">"</span> <span class="p">)</span>
+            <span class="n">parser</span><span class="o">.</span><span class="n">print_help</span><span class="p">()</span>
+            <span class="n">sys</span><span class="o">.</span><span class="n">exit</span><span class="p">(</span> <span class="mi">0</span> <span class="p">)</span>
+        <span class="k">if</span> <span class="n">problem</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span>
+        <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">write</span><span class="p">(</span> <span class="sa">f</span><span class="s2">"Error, could not read the phrosty configuration: </span><span class="si">{</span><span class="n">problem</span><span class="si">}</span><span class="s2">.</span><span class="se">\n</span><span class="si">{</span><span class="n">_CONFIG_HOWTO</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span> <span class="p">)</span>
+        <span class="n">sys</span><span class="o">.</span><span class="n">exit</span><span class="p">(</span> <span class="mi">1</span> <span class="p">)</span>
+
+    <span class="n">parser</span> <span class="o">=</span> <span class="n">_build_parser</span><span class="p">()</span>
     <span class="n">cfg</span><span class="o">.</span><span class="n">augment_argparse</span><span class="p">(</span> <span class="n">parser</span> <span class="p">)</span>
     <span class="n">args</span> <span class="o">=</span> <span class="n">parser</span><span class="o">.</span><span class="n">parse_args</span><span class="p">(</span> <span class="n">leftovers</span> <span class="p">)</span>
     <span class="n">cfg</span><span class="o">.</span><span class="n">parse_args</span><span class="p">(</span> <span class="n">args</span> <span class="p">)</span>
