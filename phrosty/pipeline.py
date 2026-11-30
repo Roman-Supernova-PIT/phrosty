@@ -1683,8 +1683,7 @@ def _config_problem( err ):
 
 
 def main():
-    """
-    Written by humans, with some minor edits and stuff split out to
+    """Written by humans, with some minor edits and stuff split out to
     other functions by Claude Opus 5.5.
     """
 
