@@ -1,0 +1,1 @@
+``phrosty --help`` now works without a config file; a missing config gives a clear error message instead of a traceback.
