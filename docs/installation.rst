@@ -15,7 +15,7 @@ System Requirements
 
 ``phrosty`` can run using either a ``cupy`` (CUDA 12.4, requires an NVIDIA GPU) or ``numpy`` backend (CPU). Empirically, you will need at least 30 GB GPU memory or 56 GB CPU memory to run these backends, respectively, for a standard 4088 x 4088 px *Roman* image.
 
-To properly set up ``phrosty``, you need to follow **one** of the sections here, followed by `Install from sources<install-from-sources>`.
+To properly set up ``phrosty``, you need to follow **one** of the sections here, followed by :ref:`installing phrosty from source <install-from-sources>`.
 
 .. _phrosty-local:
 
@@ -27,7 +27,7 @@ Running locally
 Setting up directories and getting the code
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-You will want to make yourself and environment to work in, such as a conda environment or python venv, as you will need to pip install some packages.  Alternatively, you can work in a docker container.
+You will want to make yourself an environment to work in, such as a conda environment or python venv, as you will need to pip install some packages.  Alternatively, you can work in a docker container.
 
 If you're using conda or a venv
 """""""""""""""""""""""""""""""
@@ -43,8 +43,8 @@ If you're using a docker container
 
 Depending on whether you're going to run the CPU or GPU version of ``phrosty`` (read below) you will want to pull one of two docker images:
 
-  * ``docker pull docker.io/rknop/roman-snpit-env:cpu-dev``
-  * ``docker pull docker.io/rknop/roman-snpit-env:cuda-dev``
+* ``docker pull docker.io/rknop/roman-snpit-env:cpu-dev``
+* ``docker pull docker.io/rknop/roman-snpit-env:cuda-dev``
 
 Make directories
 """"""""""""""""
@@ -53,16 +53,18 @@ Pick a directory to work in; we shall call that ``$RUNDIR``; make sure that's yo
 
 You will need some directories for phrosty to work in:
 
- * ``mkdir -p packages``: you will do all git cloning in this subdirectory
- * ``mkdir -p temp_dir``: This is where temporary files will be written.
- * ``mkdir -p dev_storage``: A general directory for storing files that you might want to keep around a while
- * ``mkdir -p dev_storage/dia_out_dir``: Output image files are written here.
- * ``mkdir -p dev_storage/ltcv_dir``: Output lightcurves are written here.
- * ``mkdir -p dev_storage/intermediate_dir``: Intermediate files are written here.
+* ``mkdir -p packages``: you will do all git cloning in this subdirectory
+* ``mkdir -p temp_dir``: This is where temporary files will be written.
+* ``mkdir -p dev_storage``: A general directory for storing files that you might want to keep around a while
+* ``mkdir -p dev_storage/dia_out_dir``: Output image files are written here.
+* ``mkdir -p dev_storage/ltcv_dir``: Output lightcurves are written here.
+* ``mkdir -p dev_storage/intermediate_dir``: Intermediate files are written here.
 
 It is possible, especially if you are running locally, that there is a better place for ``temp_dir`` and ``dev_storage``. You can put these things anywhere you want, but you will need to change the config file (e.g., ``phrosty/phrosty_config_default.yaml``) and the relevant ``--mount`` lines when you launch docker (if you are using a docker container).
 
-In ``$RUNDIR/packages``, check out the ``phrosty`` archive. (Eventually, ``phrosty`` will be on Pypi. As of writing this, it is not.)  If you're going to run tests and/or the examples in :ref:`usage`, also check out the ``photometry_test_data`` archive::
+.. _install-from-sources:
+
+In ``$RUNDIR/packages``, check out the ``phrosty`` archive. (Eventually, ``phrosty`` will be on PyPI. As of writing this, it is not.)  If you're going to run tests and/or the examples in :ref:`usage`, also check out the ``photometry_test_data`` archive:
 
 .. code-block:: console
 
@@ -132,7 +134,7 @@ You will also need to install ``cupy``.  This can be challenging, and there may 
 
   pip install cupy-cuda12x
 
-but you may find that you need a different CUDA version. For more help with matching your CUDA version to your ``cupy`` version, see `the cupy documentation<https://docs.cupy.dev/en/stable/install.html>`_.`
+but you may find that you need a different CUDA version. For more help with matching your CUDA version to your ``cupy`` version, see `the cupy documentation <https://docs.cupy.dev/en/stable/install.html>`_.
 
 
 If you are going to run in a docker container
@@ -182,11 +184,11 @@ When you're done with your container, you can just ``exit`` to get out of it.  Y
 If you have a 40GB NVIDIA GPU and want to use it
 """""""""""""""""""""""""""""""""""""""""""""""""
 
-Add ``--gpus=all`` between ``docker run`` and ``-it``.  Also, replace ``rknop/roman-snpit-env:cpu-dev`` with ``rknop-snpit-env:cuda-dev``.  This can be fraught; the versions of the NVIDIA drivers you have on your system have to be compatible with what's inside the container.  Once you're inside the container, verify that you can see your GPU with:
+Add ``--gpus=all`` between ``docker run`` and ``-it``.  Also, replace ``rknop/roman-snpit-env:cpu-dev`` with ``rknop/roman-snpit-env:cuda-dev``.  This can be fraught; the versions of the NVIDIA drivers you have on your system have to be compatible with what's inside the container.  Once you're inside the container, verify that you can see your GPU with:
 
 .. code-block:: console
 
-   nvidia-smi
+  nvidia-smi
 
 
 .. _phrosty-smdc:
@@ -202,13 +204,19 @@ There is some information at `"Working with PIT Images" here <https://github.com
 
 First, ``salloc`` a node. If you want a GPU node, do:
 
+.. code-block:: console
+
   salloc -p gpu-int --time=04:00:00
 
 If you want to run on a CPU node, do:
 
+.. code-block:: console
+
   salloc -p mem-lg --time=04:00:00
 
 Sometimes your correct set of groups won't be correctly populated on a compute node due to a race condition between populating the container and correctly configuring the active directory lookup. You will see a message about this when you get your node that says that the groups weren't loaded properly. Also, if you type ``groups`` on the login node, you'll see ``[your username] spack cluster_users snpit``. If you type ``groups`` on the GPU node, you'll see ``[your username] nogroup``. You will also hit a permissions issue running ``phrosty`` when it tries to write files outside your home directory. (In particular, you need to be in the ``snpit`` group.)  To start a new terminal that will have the groups loaded correctly, do:
+
+.. code-block:: console
 
   ssh localhost
 
@@ -221,8 +229,10 @@ Installing on NERSC Perlmutter
 
 **This section will work for SN PIT members, and maybe anyone else with access to NERSC Perlmutter, which ostensibly could be you.**
 
-If you are in the SN PIT, follow the instructions in `the snappl docs<https://roman-supernova-pit.github.io/snappl/environment.html#running-on-nersc>`_. As of writing this, these docs describe submitting a job via ``sbatch`` and not interactive jobs; I recommend you try out ``phrosty`` interactively first. Instead of submitting a job with ``sbatch``, just use the appropriate launcher script::
-  
+If you are in the SN PIT, follow the instructions in `the snappl docs <https://roman-supernova-pit.github.io/snappl/environment.html#running-on-nersc>`_. As of writing this, these docs describe submitting a job via ``sbatch`` and not interactive jobs; I recommend you try out ``phrosty`` interactively first. Instead of submitting a job with ``sbatch``, just use the appropriate launcher script:
+
+.. code-block:: console
+
   bash /global/cfs/cdirs/m4385/env/<launcher>
 
 Now you are in an environment that can run ``phrosty``.
@@ -235,11 +245,15 @@ If you are on NERSC Perlmutter, you have access to NVIDIA GPUs with 40 GB GPU me
 
 If you're on NERSC Perlmutter, use ``podman-hpc`` in place of ``docker``.  Pull the image with:
 
+.. code-block:: console
+
   podman-hpc pull registry.nersc.gov/m4385/rknop/roman-snpit-env:cuda-dev
 
 **Note:** do *not* run ``podman-hpc image pull ...``.  That will superficially seem to work, but will skip a step that gets run when you just do ``podman-hpc pull ...``.
 
 If you get a permission error trying to do this, try:
+
+.. code-block:: console
 
   podman-hpc login registry.nersc.gov
 
@@ -247,15 +261,19 @@ Give it your usual NERSC username and password (without any OTP).  Once that's d
 
 After you've pulled, run ``podman-hpc images``.  You should see output something like:
 
+.. code-block:: text
+
   REPOSITORY                                          TAG                 IMAGE ID      CREATED         SIZE        R/O
   registry.nersc.gov/m4385/rknop/roman-snpit-env      cuda-dev            6b39a47ffc5b  25 minutes ago  8.6 GB      false
   registry.nersc.gov/m4385/rknop/roman-snpit-env      cuda-dev            6b39a47ffc5b  25 minutes ago  8.6 GB      true
 
-In particular, notice that there is both a R/O "true" and R/O "false" version.  The R/O "true" version is the one you need to be able to run on nodes other than the node you pulled the image (such as compute nodes).  (The Image ID will probably not match what you see above, if we're released version of the snpit docker image since this documentation was written.  The "CREATED" time is also very likely to be longer ago than what you see here.)
+In particular, notice that there is both a R/O "true" and R/O "false" version.  The R/O "true" version is the one you need to be able to run on nodes other than the node you pulled the image (such as compute nodes).  (The Image ID will probably not match what you see above, if we've released a new version of the snpit docker image since this documentation was written.  The "CREATED" time is also very likely to be longer ago than what you see here.)
 
 If you've pulled images before, and you're now working on a new login node, you will only see the ``R/O=true`` image.  That's the only image you really need, so in that case there's no need to pull the image again.  (You will only see the ``R/O=true`` image on compute nodes.)
 
-**If you have trouble with podman**: Refer to `NERSC's documentation on podman-hpc <https://docs.nersc.gov/development/containers/podman-hpc/overview/>`_.  In particular, if you want to clean the slate and start over, try running::
+**If you have trouble with podman**: Refer to `NERSC's documentation on podman-hpc <https://docs.nersc.gov/development/containers/podman-hpc/overview/>`_.  In particular, if you want to clean the slate and start over, try running:
+
+.. code-block:: console
 
   podman-hpc system reset
 
@@ -265,9 +283,11 @@ Assuming you're in the directory above your ``phrosty`` and ``photometry_test_da
 
 If you absolutely must make your own container for some reason, see `the interactive podman scripts in our environment directory <https://github.com/Roman-Supernova-PIT/environment/blob/main/interactive-podman-nov2025.sh>`_ for reference.
 
-If you're inside the container, your prompt will be something like ``root@f24c2ad04d6d:/#`` (though with a different string of hexidecimal digits (hexits?)).  If you do ``ls -F /``, you will see the various specific directories that are mounted in the above command.
+If you're inside the container, your prompt will be something like ``root@f24c2ad04d6d:/#`` (though with a different string of hexadecimal digits (hexits?)).  If you do ``ls -F /``, you will see the various specific directories that are mounted in the above command.
 
 Verify that you have access to GPUs by running:
+
+.. code-block:: console
 
   nvidia-smi
 
@@ -277,6 +297,8 @@ Installing the photometry test data (recommended but optional)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 If you want to run tests, and some of the examples, then you will also need to pull the photometry test data into ``$RUNDIR``:
+
+.. code-block:: console
 
   git clone https://github.com/Roman-Supernova-PIT/photometry_test_data.git
 

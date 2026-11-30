@@ -8,7 +8,7 @@ Usage
 
 You need to get everything installed as described in :ref:`phrosty-installation`.  Make sure that you are in ``$RUNDIR`` (which is described in the installation instructions).
 
-Once you're in the environment (whether it's a virtual environment or a container), ``phrosty`` may be run from the command line by running ``python packages/phrosty/phrosty/pipeline.py``.  For, example, try running:
+Once you're in the environment (whether it's a virtual environment or a container), ``phrosty`` may be run from the command line by running ``python packages/phrosty/phrosty/pipeline.py``.  For example, try running:
 
 .. code-block:: console
 
@@ -29,7 +29,7 @@ You can find three examples of these files in (**TODO: evaluate which of these s
 * ``packages/phrosty/phrosty/tests/11_instances_science_2.csv``
 * ``packages/phrosty/phrosty/tests/11_instances_templates_1.csv``
 
-**NOTE: These examples use the ``photometry_test_data`` repo. If you haven't git cloned that, you'll want to do so `by following these instructions<photometry-test-data>`.**
+**NOTE:** These examples use the ``photometry_test_data`` repo. If you haven't git cloned that, you'll want to do so :ref:`by following these instructions <photometry-test-data>`.
 
 Running locally
 ===============
@@ -46,9 +46,9 @@ If you are :ref:`in the correct environment<phrosty-local>` and have checked out
   -d -44.80718106491529 \
   -ic ou2024 \
   -t packages/phrosty/phrosty/tests/20172782_instances_templates_1.csv \
-  -s packages/phrosty/phrosty/tests/20172782_instances_science_2.csv \
+  -s packages/phrosty/phrosty/tests/20172782_instances_science_2.csv
 
-If you are using an NVIDIA GPU, add the line `--backend cupy \`. You can also just use ``phrosty`` as a command instead of ``python packages/phrosty/phrosty/pipeline.py``, just make sure you're running from the correct directory.
+If you are using an NVIDIA GPU, add the line ``--backend cupy``. You can also just use ``phrosty`` as a command instead of ``python packages/phrosty/phrosty/pipeline.py``, just make sure you're running from the correct directory.
 
 Running on SMDC
 ===============
@@ -63,24 +63,24 @@ If you want to run on a CPU node, do::
 
   salloc -p mem-lg --time=04:00:00
 
-Right now, Rick's ``romanisim`` images are on SMDC at:
+Right now, Rick's ``romanisim`` images are on SMDC at::
 
   /home/rkessler/romanisim/output_images_galid_force0
   /home/rkessler/romanisim/output_images_galid_force1
 
 where ``force0`` indicates random magnitude light curves for two events far away from their hosts, and ``force1`` is the same light curves but near their host centers.
 
-Corresponding SNANA truth files are located at:
+Corresponding SNANA truth files are located at::
 
   /home/rkessler/romanisim/snana_sim_galid_force0
   /home/rkessler/romanisim/snana_sim_galid_force1
 
-The SNe Ia in the sims are object IDs ``11`` and ``21``. We are going to test on ``11``. 
+The SNe Ia in the sims are object IDs ``11`` and ``21``. We are going to test on ``11``.
 
 Using a native venv
 ^^^^^^^^^^^^^^^^^^^
 
-Make sure you are in `the correct environment<phrosty-smdc>`. From the ``$RUNDIR``, run:
+Make sure you are in :ref:`the correct environment <phrosty-smdc>`. From the ``$RUNDIR``, run:
 
 .. code-block:: console
 
@@ -118,14 +118,14 @@ Add ``--backend cupy`` if you are on a GPU node.
 .. _perlmutter-example:
 
 Running on NERSC
----------------------
+================
 
 While the previous example should have worked on NERSC/Perlmutter, this is a somewhat more realistic example.  It doesn't use the photometry test data, but rather points to the full set of OpenUniverse2024 data available on Perlmutter.  This example is primarily intended for members of the Roman SN PIT, as it will require having an account on the NERSC Perlmutter cluster, and will require reading files that may not be accessible to people who aren't in the right unix groups. This example will not work on a login node.
 
 Pick a place to work
 ^^^^^^^^^^^^^^^^^^^^
 
-Work in one of two places.  You make yourself a subdirectory underneath ``/pscratch/sd/<u>/<username>``, where ``<username>`` is your NERSC username and `<u>` is the first letter of your username.  (You can get to this directory with ``cd $SCRATCH``; this is your top-level scratch directory, and NERSC sets the ``SCRATCH`` environment variable to point to it.)  Alternatively, if you are on the SN PIT, you can create yourself a subdirectory somewhere underneath ``/global/cfs/cdirs/m4385/users``.  This is the shared SNPIT space on the NERSC community file system, so if you're going to work there, be aware that you're using up our shared file allocation.  At the moment, that's not a worry.
+Work in one of two places.  You make yourself a subdirectory underneath ``/pscratch/sd/<u>/<username>``, where ``<username>`` is your NERSC username and ``<u>`` is the first letter of your username.  (You can get to this directory with ``cd $SCRATCH``; this is your top-level scratch directory, and NERSC sets the ``SCRATCH`` environment variable to point to it.)  Alternatively, if you are on the SN PIT, you can create yourself a subdirectory somewhere underneath ``/global/cfs/cdirs/m4385/users``.  This is the shared SNPIT space on the NERSC community file system, so if you're going to work there, be aware that you're using up our shared file allocation.  At the moment, that's not a worry.
 
 I'm going to call the place you've picked to work your "parent" directory.
 
@@ -134,16 +134,20 @@ Setting up the environment
 
 Get your environment set up as described under the :ref:`phrosty installation prerequisites<phrosty-nersc-perlmutter>`.
 
-If all has gone well, you are now sitting inside a container that's ready to run phrosty.  Verify that you're in the container with ``ls -F /``.  Make sure that you see ``dia_out_dir/``, ``lc_out_dir/``, ``photometry_test_data/``, and ``phrosty_temp/`` in the list of directories.  Next, run ``nvidia-smi``, and make sure it shows you a GPU with 40MB.  Part of that output will look something like this:
+If all has gone well, you are now sitting inside a container that's ready to run phrosty.  Verify that you're in the container with ``ls -F /``.  Make sure that you see ``dia_out_dir/``, ``lc_out_dir/``, ``photometry_test_data/``, and ``phrosty_temp/`` in the list of directories.  Next, run ``nvidia-smi``, and make sure it shows you a GPU with 40GB.  Part of that output will look something like this:
 
-  \|=========================================+========================+======================|
+.. code-block:: text
+
+  |=========================================+========================+======================|
   |   0  NVIDIA A100-SXM4-40GB          Off |   00000000:03:00.0 Off |                    0 |
   | N/A   30C    P0             52W /  400W |       1MiB /  40960MiB |      0%      Default |
   |                                         |                        |             Disabled |
 
 This shows a NVIDIA A100 GPU with 40GB of memory.  A different system might show:
 
-  \|=========================================+========================+======================|
+.. code-block:: text
+
+  |=========================================+========================+======================|
   |   0  NVIDIA GeForce RTX 3080 Ti     Off |   00000000:09:00.0  On |                  N/A |
   |  0%   60C    P8             35W /  350W |     774MiB /  12288MiB |      1%      Default |
 
@@ -172,16 +176,18 @@ Secure lists of images for your supernova
 Step one: Pick a supernova to run on.
 
 For this example, we're going to run on the object with id 20172782.  In the ``examples/perlmutter`` directory under your ``phrosty`` checkout), you can find three ``.csv`` files that have information about the template and/or science images we're going to use:
+
 * ``20172782_instances_templates_1.csv`` — a single R-band template image
 * ``20172782_instances_templates_10.csv`` — 10 R-band template images
 * ``20172782_instances_science.csv`` — 53 science images
 * ``20172782_instances_science_2.csv`` — 2 science images
 
-(Template images where chosen based on their simulated date relative to when the simulated supernova was active.)
+(Template images were chosen based on their simulated date relative to when the simulated supernova was active.)
 
 For this example, you don't have to do anything, you will just use the files that are there.  However, if you are pushing this further, you will need to know how to find files, and how to construct your own ``.csv`` files.
 
-If you look at these ``.csv`` files, there are five pieces of information on each line::
+If you look at these ``.csv`` files, there are five pieces of information on each line:
+
 * The filename of the OpenUniverse image, relative to ``/ou2024/RomanTDS/images`` inside the container (see below).  On Perlmutter outside the container, these are relative to ``/dvs_ro/cfs/cdirs/lsst/shared/external/roman-desc-sims/Roman_data/RomanTDS/images``.
 * The observation_id of the image (for OpenUniverse 2024, this corresponds to "pointing")
 * The SCA on which the supernova is present for this observation_id (1-18)
@@ -199,11 +205,13 @@ The easiest way to just run something is to do it on an interactive node on Perl
 
 First, get yourself a session on an interactive GPU node with:
 
+.. code-block:: console
+
   salloc -t 04:00:00 -A m4385 --constraint=gpu -q interactive
 
-after a minute or so, that should log you into one of the nodes with a session that will last 4 hours.  (This is overkill; if you know it won't be that long, shorten the time after the ``-t`` flag.)  You can verify that you're on a compute node by running ``nvidia-smi``; you should see four different GPUs listed each with either 40MB or 80GB of memory, but no GPU processes running.
+after a minute or so, that should log you into one of the nodes with a session that will last 4 hours.  (This is overkill; if you know it won't be that long, shorten the time after the ``-t`` flag.)  You can verify that you're on a compute node by running ``nvidia-smi``; you should see four different GPUs listed each with either 40GB or 80GB of memory, but no GPU processes running.
 
-`cd` into your "parent" directory (if you're not there already).
+``cd`` into your "parent" directory (if you're not there already).
 
 If you are not a member of the Roman SN PIT (i.e., assuming you pulled your container from :ref:`docker.io<phrosty-nersc-perlmutter>`), do:
 
@@ -236,7 +244,7 @@ If you are in the Roman SN PIT (i.e., assuming you pulled your container from :r
 
   WHICHROMANENV=cuda-dev bash /global/cfs/cdirs/m4385/env/interactive-podman-rknop-dev.sh
 
-If this fails, check :role:`the snappl documentation<https://roman-supernova-pit.github.io/snappl/environment.html#databases-currently-supported>` for current launchers.
+If this fails, check `the snappl documentation <https://roman-supernova-pit.github.io/snappl/environment.html#databases-currently-supported>`_ for current launchers.
 
 This will create a container image, and put in a bash shell inside the container.  This will put you inside the container.  Your prompt will change to something like ``root@56356f1a4b9b:/usr/src#`` (where the hex barf will be different every time).  At any time, run ``ls -F /``; if you see directories ``phrosty``, ``phrosty_temp``, ``dia_out_dir``, and the others that were mounted by ``interactive_podman.sh``, then you know you're working inside the container, rather than on the host machine.  Verify that the GPUs are visible inside the container with ``nvidia-smi``.
 
@@ -252,7 +260,7 @@ The main Python executable for running the pipeline is ``phrosty/phrosty/pipelin
 
   SNPIT_CONFIG=packages/phrosty/examples/perlmutter/phrosty_config_nersc.yaml python packages/phrosty/phrosty/pipeline.py --help
 
-to see how it works, and to see what the various parameters you can specify are.  The output will be long, becasue everything that's in the config file is included as something you can override on the command line.  The arguments near the top are the ones you're more likely to want to think about.  You might want to pipe the output of this ``-help`` into ``less`` so you can see what's going on.
+to see how it works, and to see what the various parameters you can specify are.  The output will be long, because everything that's in the config file is included as something you can override on the command line.  The arguments near the top are the ones you're more likely to want to think about.  You might want to pipe the output of this ``--help`` into ``less`` so you can see what's going on.
 
 Run this on your example lightcurve with:
 
@@ -268,7 +276,7 @@ Run this on your example lightcurve with:
         -t /home/packages/phrosty/phrosty/tests/20172782_instances_templates_1.csv \
         -s /home/packages/phrosty/phrosty/tests/20172782_instances_science_2.csv
 
-(If you run with ``.csv`` files that have larger number of images, you probably want to pass a larger number to `-p`; this is a number of parallel CPU processes that will run at once, and is limited by how many CPUs and how much memory you have available.  The code will only run one GPU process at once.  You can also try increasing `-w`, but this is more limited by filesystem performance than the number of CPUs and the amount of memory you have available.  We've set these both to 3 right now because there are only 3 files being processed (one template and two science images).  Empirically, on Perlmutter nodes, you can go up to something like `-p 15`; while there are (many) more CPUs than that, memory is the limiting factor.  Also, empirically, on Perlmutter, you can go up to something like `-w 5` before you reach the point of diminishing returns.  This is more variable, because whereas you have the node's CPUs to yourself, you're sharing the filesystem with the rest of the users of the system.)
+(If you run with ``.csv`` files that have larger number of images, you probably want to pass a larger number to ``-p``; this is a number of parallel CPU processes that will run at once, and is limited by how many CPUs and how much memory you have available.  The code will only run one GPU process at once.  You can also try increasing ``-w``, but this is more limited by filesystem performance than the number of CPUs and the amount of memory you have available.  We've set these both to 3 right now because there are only 3 files being processed (one template and two science images).  Empirically, on Perlmutter nodes, you can go up to something like ``-p 15``; while there are (many) more CPUs than that, memory is the limiting factor.  Also, empirically, on Perlmutter, you can go up to something like ``-w 5`` before you reach the point of diminishing returns.  This is more variable, because whereas you have the node's CPUs to yourself, you're sharing the filesystem with the rest of the users of the system.)
 
 If all is well, you should see a final line that looks something like:
 
@@ -322,11 +330,11 @@ When developing/debugging the pipeline, it's useful to run with a GPU-aware prof
         -t phrosty/tests/20172782_instances_templates_1.csv \
         -s phrosty/tests/20172782_instances_science_2.csv
 
-*Ideally*, this would create a file ``report1.nsys-rep`` (or ``report2.nsys-rep``, or higher numbers based on what files are already in the directory), but something about that is broken; I'm not sure what.  If that file is created, be happy.  If not, it will say something like "Importer error status: Importation failed," and will leave behind a file ``report<n>.qdstrm``.  You can couple that file to another system and manually convert it to a ``.nsys-rep`` file.  On a Linux system, if you've installed the ``nsight-compute`` and ``nsight-systems`` packages (see `Nvidia's Nsight Systems installation guide <https://docs.nvidia.com/nsight-systems/InstallationGuide/index.html)>`_), you can download the ``.qdstrm`` file to your system and run::
+*Ideally*, this would create a file ``report1.nsys-rep`` (or ``report2.nsys-rep``, or higher numbers based on what files are already in the directory), but something about that is broken; I'm not sure what.  If that file is created, be happy.  If not, it will say something like "Importer error status: Importation failed," and will leave behind a file ``report<n>.qdstrm``.  You can copy that file to another system and manually convert it to a ``.nsys-rep`` file.  On a Linux system, if you've installed the ``nsight-compute`` and ``nsight-systems`` packages (see `Nvidia's Nsight Systems installation guide <https://docs.nvidia.com/nsight-systems/InstallationGuide/index.html>`_), you can download the ``.qdstrm`` file to your system and run::
 
   /opt/nvidia/nsight-systems/2025.3.2/host-linux-x64/QdstrmImporter -i <name>.qdstrm
 
-where ``<name>.qstrm`` is the file you downloaded.  (Note that the directory may have something other than ``2025.3.2`` in it, depending on what version you've installed.  For best comptibility with the version of Nsight in the current (as of this writing) snpit docker image, I recommend trying to install something close to ``nsight-compute-2025.3.0`` and  ``nsight-systems-2025.3.2``; exactly what is avialable seems to vary with time.)  This should produce a file ``<name>.nsys-rep``.
+where ``<name>.qdstrm`` is the file you downloaded.  (Note that the directory may have something other than ``2025.3.2`` in it, depending on what version you've installed.  For best compatibility with the version of Nsight in the current (as of this writing) snpit docker image, I recommend trying to install something close to ``nsight-compute-2025.3.0`` and  ``nsight-systems-2025.3.2``; exactly what is available seems to vary with time.)  This should produce a file ``<name>.nsys-rep``.
 
 Once you have a ``<name>.nsys-rep`` file, copy it down to your local desktop if it's not there already, and run::
 
@@ -341,32 +349,31 @@ Running a SLURM batch job
 
 For reference, see `the NERSC documentation on running jobs on Perlmutter <https://docs.nersc.gov/systems/perlmutter/running-jobs/>`_.  You need to set up your environment and run all of the steps above *before* "Running interactively".
 
-**Create a job script**: to submit a job to a batch queue, you need to write a slrum script, which is just a shell script with some directives in the comments at the top.  An example script may be found in the file ``examples/perlmutter/20172782_slurm_demo.sh`` in your phrosty checkout.  If you look at this script, you will see that it contains mostly a combination of the ``podman-hpc`` and ``python phrosty/phrosty/pipeline.py`` commands above under "running interactively".  Instead of starting a shell with ``/bin/bash``, the ``podman-hpc`` command just runs the job directly.  It also adds a ``-w /home`` flag so it will be working in the right location.
+**Create a job script**: to submit a job to a batch queue, you need to write a slurm script, which is just a shell script with some directives in the comments at the top.  An example script may be found in the file ``examples/perlmutter/20172782_slurm_demo.sh`` in your phrosty checkout.  If you look at this script, you will see that it contains mostly a combination of the ``podman-hpc`` and ``python phrosty/phrosty/pipeline.py`` commands above under "running interactively".  Instead of starting a shell with ``/bin/bash``, the ``podman-hpc`` command just runs the job directly.  It also adds a ``-w /home`` flag so it will be working in the right location.
 
 At the top are the directives that control how the job is submitted.  Many of these you can leave as is.  (If you're morbidly curious, see `full documentation on the sbatch command <https://slurm.schedmd.com/sbatch.html>`_.  The ones you are most likely to want to change are
 
 * ``#SBATCH --output <filename>`` : this is the filename that will hold all of the output written to the console for your job.  It will be written in the directory where you run ``slurm``.
-* ``#SBATCH --qos shared`` : this tells slurm which queue to submit to.  See `NERSC's information on Perlmutter queues <https://docs.nersc.gov/jobs/policy/>`_.  By default, you want to submit to the ``shared`` queue.  Phrosty only currently uses a single GPU.  Each Perlmutter node has 4 GPUs, so if you submit to a queue that gives you an entire node, you're wasting it.  The shared queue has the advantage that *usually* jobs will start faster than they will on node-exclusive queues.  (You can sometimes wait days for a job on the regular queue to start!)  Additionally, our NERSC allocation will only be charged for the fraction of the node that we used.  However, when you're first testing, and you're only running a very small number of images, you might want to submit to the ``debug`` queue.  That allocates an entire node for the job, but _might_ start faster than jobs on the shared queue start.  (Try the shared queue first, though, because the job may well start within a few minutes.)
+* ``#SBATCH --qos shared`` : this tells slurm which queue to submit to.  See `NERSC's information on Perlmutter queues <https://docs.nersc.gov/jobs/policy/>`_.  By default, you want to submit to the ``shared`` queue.  Phrosty only currently uses a single GPU.  Each Perlmutter node has 4 GPUs, so if you submit to a queue that gives you an entire node, you're wasting it.  The shared queue has the advantage that *usually* jobs will start faster than they will on node-exclusive queues.  (You can sometimes wait days for a job on the regular queue to start!)  Additionally, our NERSC allocation will only be charged for the fraction of the node that we used.  However, when you're first testing, and you're only running a very small number of images, you might want to submit to the ``debug`` queue.  That allocates an entire node for the job, but *might* start faster than jobs on the shared queue start.  (Try the shared queue first, though, because the job may well start within a few minutes.)
 * ``#SBATCH --time 00:20:00`` : This is how long the job will run before the queue manager kills it.  The default, 20 minutes, *should* be plenty of time for the sample job that has 1 template image and 53 science images.  (However, if the NERSC filesystems are behaving poorly, it may not be enough time.)  If you're running a bigger job, then you need to specify more time.  Right now, assume something like ~1-2 minutes per image (which you can divide by the number of processes you run with ``-p``; see below), plus a few minutes of overhead.  Because phrosty is under heavy development and things are changing, this number will be highly variable.
 
-You can probably leave the rest of the flags as is.  The ``--cpus-per-task`` and ``--gpus-per-task`` flags are set so that it will only ask for a quarter of a node.  (The queue manager is very particular about numbers passed to GPU nodes on the shared queue.  It needs you to ask for exactly 32 CPU cores for each GPU, and it needs you to ask for _exactly_ the right amount of memory.  The extra comment marks on the ``####SBATCH --mem`` line tell slurm to ignore it, as it seems to get the default right, and it's not worth fiddling with it to figure out what you should ask for.  A simple calculation would suggest that 64GB per GPU is what you should ask for, but when you do that, slurm thinks you're asking for 36 CPUs worth of memory, not 32 CPUs worth of memory.  The actual number is something like 56.12GB, but again, since the default seems to do the right thing, it's not worth fiddling with this.)
+You can probably leave the rest of the flags as is.  The ``--cpus-per-task`` and ``--gpus-per-task`` flags are set so that it will only ask for a quarter of a node.  (The queue manager is very particular about numbers passed to GPU nodes on the shared queue.  It needs you to ask for exactly 32 CPU cores for each GPU, and it needs you to ask for *exactly* the right amount of memory.  The extra comment marks on the ``####SBATCH --mem`` line tell slurm to ignore it, as it seems to get the default right, and it's not worth fiddling with it to figure out what you should ask for.  A simple calculation would suggest that 64GB per GPU is what you should ask for, but when you do that, slurm thinks you're asking for 36 CPUs worth of memory, not 32 CPUs worth of memory.  The actual number is something like 56.12GB, but again, since the default seems to do the right thing, it's not worth fiddling with this.)
 
-If look look at the bottom of the script, you will see that the number of parallel worker jobs that phrosty uses is set to 9 (``-p 9`` as a flag to ``python phrosty/phrosty/pipeline.py``).  The total number of processes that the python program runs at once is this, plus the number of FITS writer threads (given by ``-w``), plus one for the master process that launches all of the others.   You will notice that this total is less than the 32 CPUs that we nominally have.  To be safe, assume that each of the ``-p`` processes will use ~6GB of memory.  By limiting ourselves to 9 processes, we should safely fit within the amount of CPU memory allocated to the job (allowing for some overhead for the driver process and the FITS writer processes). Based on performance, you might want to play with the number of FITS writing threads (the number after ``-w``); assume that each FITS writer process will use ~1GB of memory.
+If you look at the bottom of the script, you will see that the number of parallel worker jobs that phrosty uses is set to 9 (``-p 9`` as a flag to ``python phrosty/phrosty/pipeline.py``).  The total number of processes that the python program runs at once is this, plus the number of FITS writer threads (given by ``-w``), plus one for the master process that launches all of the others.   You will notice that this total is less than the 32 CPUs that we nominally have.  To be safe, assume that each of the ``-p`` processes will use ~6GB of memory.  By limiting ourselves to 9 processes, we should safely fit within the amount of CPU memory allocated to the job (allowing for some overhead for the driver process and the FITS writer processes). Based on performance, you might want to play with the number of FITS writing threads (the number after ``-w``); assume that each FITS writer process will use ~1GB of memory.
+
 .. (TODO: investigate how much they really use; get memory usage down.)
 
-**Make sure expected directories exists**: If you look at the batch script, you'll see a number of ``--mount`` flags that bind-mount directories inside the container.  From the location where you submit your job, all of the ``source=`` part of those ``--mount`` directives must be available.  For the demo, you will need to create the following directories underneath where you plan to submit the script::
+**Make sure expected directories exist**: If you look at the batch script, you'll see a number of ``--mount`` flags that bind-mount directories inside the container.  From the location where you submit your job, all of the ``source=`` part of those ``--mount`` directives must be available.  For the demo, you will need to create the following directories underneath where you plan to submit the script::
 
   mkdir -p lc_out_dir
   mkdir -p dia_out_dir
   mkdir -p $SCRATCH/phrosty_temp
 
-**Submitting your job**: Once you've are satisfied with your job script, submit it with::
+**Submitting your job**: Once you are satisfied with your job script, submit it with::
 
   sbatch phrosty/examples/perlmutter/20172782_slurm_demo.sh
 
-(Assuming you are running from the parent directory of your phrosty checkout.)
-
-(replacing the argument with the actual name of your script).  (This example assumes that your current working directory is the parent directory of your phrosty checkout.)  If all is well, you should see an output something like::
+(Replace the argument with the actual name of your script.  This example assumes that your current working directory is the parent directory of your phrosty checkout.)  If all is well, you should see an output something like::
 
   Submitted batch job 35680404
 
@@ -376,7 +383,7 @@ That number is the job id of your job.  If you see other things, they are probab
 
   squeue --me
 
-you will see all jobs you have submitted that are either pending or still running.  In the ``ST`` (short for "state") column, if you see ``PD``, it means your job is still pending, and hasn't started yet.  If you see ``R``, it means your job is running; in this case, the ``TIME`` column will tell you how long your job has been running.  If you see ``CG``, it means your job has recently finished (either succesfully, or with an error), and the system is currently cleaning it up.  If you see nothing, it means either that your job failed to submit (in which case you should have gotten an error message after your ``sbatch`` command above), or that it's finished.  ("Finished" may mean "exited right away with an error".)  Look at your output file to see what happened.
+you will see all jobs you have submitted that are either pending or still running.  In the ``ST`` (short for "state") column, if you see ``PD``, it means your job is still pending, and hasn't started yet.  If you see ``R``, it means your job is running; in this case, the ``TIME`` column will tell you how long your job has been running.  If you see ``CG``, it means your job has recently finished (either successfully, or with an error), and the system is currently cleaning it up.  If you see nothing, it means either that your job failed to submit (in which case you should have gotten an error message after your ``sbatch`` command above), or that it's finished.  ("Finished" may mean "exited right away with an error".)  Look at your output file to see what happened.
 
 While the job is running, you can look at the output file to see how far it's gone and how it's doing.  (This is the file you specified on the ``#SBATCH --output`` line of your slurm script)
 
@@ -395,13 +402,13 @@ If you want to see the status of jobs that have completed, there are a few jobs 
 
 and, ideally, there should be no lines anywhere in the file with ``ERROR`` near the beginning of the log message.
 
-Note that ``/lc_out_dir/...`` is the absolute path _inside_ the container; it maps to ``lc_out_dir/...`` underneath your working directory where you ran ``sbatch``.  You will find the lightcurve in that ``.pq`` file.  There will also be a number of files written to the ``dia_out_dir`` directory.
+Note that ``/lc_out_dir/...`` is the absolute path *inside* the container; it maps to ``lc_out_dir/...`` underneath your working directory where you ran ``sbatch``.  You will find the lightcurve in that ``.pq`` file.  There will also be a number of files written to the ``dia_out_dir`` directory.
 
 
 Running on a HPC system that uses apptainer/singularity
--------------------------------------------------------
+=======================================================
 
-Everything below assumes that the apptainer/singulariy executable is named ``apptainer``.  That's the newer name; the older name was singlarity.  If your system doesn't have ``apptainer``, try running ``singularity`` in its place.
+Everything below assumes that the apptainer/singularity executable is named ``apptainer``.  That's the newer name; the older name was singularity.  If your system doesn't have ``apptainer``, try running ``singularity`` in its place.
 
 Set up the environment
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -464,13 +471,13 @@ Do::
     roman-snpit-env_cuda-dev.sif
 
 
-If you ran the ``apptainer pull`` command above in a different place from where you are now, replaced ``roman-snpit-env_cuda-dev.sif`` above with the full path to that ``.sif`` file.
+If you ran the ``apptainer pull`` command above in a different place from where you are now, replace ``roman-snpit-env_cuda-dev.sif`` above with the full path to that ``.sif`` file.
 
 Phrosty Functionality
 =====================
 
 Command line arguments, explained
----------------------------------
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Let's break down a command you were instructed to use earlier. Recall::
 
@@ -502,7 +509,7 @@ Arg-by-arg...:
 To briefly elaborate on the "image collection" and "object collection"--this can be confusing. The image collection describes the images, and the object collection describes the objects of interest in the images. For example, if you used ``ou2024`` for both ``ic`` and ``oc``, you would be doing analysis on an SN Ia in the OpenUniverse 2024 FITS images. However, if you set ``-ic ou2024`` and ``-oc manual``, that would enable you to run the pipeline on any object you wanted in the OpenUniverse2024 images as long as you specified its RA and Dec.
 
 Config file settings
---------------------
+^^^^^^^^^^^^^^^^^^^^
 
 ``phrosty`` running settings:
 
@@ -519,16 +526,17 @@ These will be elaborated on at a later date. Sorry.
 
 PSF settings:
 
-* ``photometry.phrosty.psf.type`` defines the type of PSF that you will be using. The default is "gaussian". Currently accepted: ``gaussian``, ``A25ePSF``, ``ou24PSF``, ``ou24PSF_photonshoot``, and ``STPSF``. 
+* ``photometry.phrosty.psf.type`` defines the type of PSF that you will be using. The default is "gaussian". Currently accepted: ``gaussian``, ``A25ePSF``, ``ou24PSF``, ``ou24PSF_photonshoot``, and ``STPSF``.
 * ``photometry.phrosty.psf.params`` sets parameters depending on the type of PSF you are using. It is in Python dictionary format. See ``phrosty/phrosty_config_default.yaml`` for an example. The accepted parameters are:
-    * ``gaussian``: All parameters are optional. ``sigmax``, ``sigmay``, ``theta``
-    * ``A25ePSF``: There are none. Leave an empty dictionary, ``{}``.
-    * ``ou24PSF``: All parameters are optional. ``sed``, ``config_file``, ``stamp_size``. 
-    * ``ou24PSF_photonshoot``: All parameters are optional. ``sed``, ``config_file``, ``stamp_size``. 
-    * ``STPSF``: All parameters are optional. ``sed``, ``stamp_size``. 
+
+  * ``gaussian``: All parameters are optional. ``sigmax``, ``sigmay``, ``theta``
+  * ``A25ePSF``: There are none. Leave an empty dictionary, ``{}``.
+  * ``ou24PSF``: All parameters are optional. ``sed``, ``config_file``, ``stamp_size``.
+  * ``ou24PSF_photonshoot``: All parameters are optional. ``sed``, ``config_file``, ``stamp_size``.
+  * ``STPSF``: All parameters are optional. ``sed``, ``stamp_size``.
 
 Input lists for science and template images
--------------------------------------------
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 This applies to the command line args ``-t`` and ``-s``. If you look in ``phrosty/phrosty/tests/11_instances_science_2.csv``, you will find a table with columns ``path observation_id sca mjd band`` where the delimiter is a space (it is the same for the corresponding template image list csv). The input lists of files must have this format.
 
@@ -543,9 +551,11 @@ It is less critical that ``observation_id``, ``sca``, ``mjd``, and ``band`` are 
 And yes, for now, you need to generate your own input files. Sorry.
 
 Reading the output file
------------------------
+^^^^^^^^^^^^^^^^^^^^^^^
 
-The output files, which will be named like ``[observation_id]/[a bunch of random characters]_[band].pq``, are parquet files and can easily be read by doing::
+The output files, which will be named like ``[observation_id]/[a bunch of random characters]_[band].pq``, are parquet files and can easily be read by doing:
+
+.. code-block:: python
 
   from astropy.table import Table
   lc = Table.read('40753b1b-9248-4e58-a625-a9354dac18aa_R062.pq', format='parquet')

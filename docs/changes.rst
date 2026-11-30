@@ -2,4 +2,4 @@
 Change Log
 ##########
 
-.. literalinclude :: ../CHANGES.rst
+.. include:: ../CHANGES.rst

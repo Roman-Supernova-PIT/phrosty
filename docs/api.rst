@@ -11,5 +11,5 @@ phrosty.imagesubtraction
 
 phrosty.pipeline
 ----------------
-      
+
 .. automodapi:: phrosty.pipeline
