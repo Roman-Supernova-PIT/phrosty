@@ -16,11 +16,7 @@ Once you're in the environment (whether it's a virtual environment or a containe
 
 ``phrosty``'s behavior, and where it looks to find various images and other files it needs, are defined by a yaml config file.  When you installed your environment, you pointed to a default config.  If you want to use a config file other than the default, you can either specify it with the ``-c`` argument, or just by setting the ``SNPIT_CONFIG`` environment variable.
 
-You can find three examples of these files in (**TODO: evaluate which of these still survive; they may get replaced by the default, e.g. the local one definitely should**; maybe all will!):
-
-* ``packages/phrosty/examples/perlmutter/phrosty_config_nersc.yaml``
-* ``packages/phrosty/examples/smdc/phrosty_config_smdc.yaml``
-* ``packages/phrosty/examples/local/phrosty_config_local.yaml``
+The ``phrosty`` config file is ``packages/phrosty/phrosty_config_default.yaml``.  It reads the standard default config named by ``SNPIT_DEFAULT_CONFIG`` first (see :ref:`phrosty-installation`), and then sets the ``phrosty`` options on top of it.  All of the examples below use it.
 
 ``phrosty`` also requires csv files so it knows what images to run, as well as some additional information about each image. It needs one for science images and one for template images. There are examples in:
 
@@ -29,7 +25,7 @@ You can find three examples of these files in (**TODO: evaluate which of these s
 * ``packages/phrosty/phrosty/tests/11_instances_science_2.csv``
 * ``packages/phrosty/phrosty/tests/11_instances_templates_1.csv``
 
-**NOTE:** These examples use the ``photometry_test_data`` repo. If you haven't git cloned that, you'll want to do so :ref:`by following these instructions <photometry-test-data>`.
+**NOTE:** The ``.csv`` files in ``phrosty/tests/`` only *list* the images to run on (path, observation ID, SCA, MJD and band); they do not contain the images.  The image files are in the separate ``photometry_test_data`` repository, which is too large to ship with ``phrosty``.  The standard default configs (``local_nodb.yaml`` and ``container_nodb.yaml``) point at the images in ``packages/photometry_test_data``, and the tests read from it too, so you need it for the tests and for the local and SMDC examples.  The NERSC example reads the full OpenUniverse 2024 images on Perlmutter instead, so it does not need it.  See :ref:`photometry-test-data`.
 
 Running locally
 ===============
@@ -232,7 +228,7 @@ If you are not a member of the Roman SN PIT (i.e., assuming you pulled your cont
     --env OMP_NUM_THREADS=1 \
     --env VECLIB_MAXIMUM_THREADS=1 \
     --env TERM=xterm \
-    --env SNPIT_CONFIG=/home/phrosty/phrosty/tests/phrosty_test_config.yaml \
+    --env SNPIT_CONFIG=/home/packages/phrosty/phrosty_config_default.yaml \
     --annotation run.oci.keep_original_groups=1 \
     -it \
     docker.io/rknop/roman-snpit-env:cuda-dev-0.1.41 \
@@ -258,7 +254,7 @@ The main Python executable for running the pipeline is ``phrosty/phrosty/pipelin
 
 .. code-block:: console
 
-  SNPIT_CONFIG=packages/phrosty/examples/perlmutter/phrosty_config_nersc.yaml python packages/phrosty/phrosty/pipeline.py --help
+  SNPIT_CONFIG=packages/phrosty/phrosty_config_default.yaml python packages/phrosty/phrosty/pipeline.py --help
 
 to see how it works, and to see what the various parameters you can specify are.  The output will be long, because everything that's in the config file is included as something you can override on the command line.  The arguments near the top are the ones you're more likely to want to think about.  You might want to pipe the output of this ``--help`` into ``less`` so you can see what's going on.
 
@@ -266,7 +262,7 @@ Run this on your example lightcurve with:
 
 .. code-block:: console
 
-  SNPIT_CONFIG=/home/packages/phrosty/examples/perlmutter/phrosty_config_nersc.yaml python /home/packages/phrosty/phrosty/pipeline.py \
+  SNPIT_CONFIG=/home/packages/phrosty/phrosty_config_default.yaml python /home/packages/phrosty/phrosty/pipeline.py \
         --oid 20172782 \
         -oc ou2024 \
         -b Y106 \
@@ -314,21 +310,23 @@ When developing/debugging the pipeline, it's useful to run with a GPU-aware prof
 
 .. code-block:: console
 
+  NSYS_TRACE=cuda,nvtx,cublas,cusparse,cudnn,cudla,cusolver,opengl
+  NSYS_TRACE=$NSYS_TRACE,openacc,openmp,osrt,mpi,nvvideo,vulkan,python-gil
   nsys profile \
     --trace-fork-before-exec=true \
     --python-backtrace=cuda \
     --python-sampling=true \
-    --trace=cuda,nvtx,cublas,cusparse,cudnn,cudla,cusolver,opengl,openacc,openmp,osrt,mpi,nvvideo,vulkan,python-gil \
-    -e SNPIT_CONFIG=phrosty/tests/phrosty_test_config.yaml \
+    --trace=$NSYS_TRACE \
+    -e SNPIT_CONFIG=packages/phrosty/phrosty_config_default.yaml \
     python phrosty/pipeline.py \
-        --oid 20172782 \
-        -oc ou2024 \
-        -b Y106 \
-        -r 7.551093401915147 \
-        -d -44.80718106491529 \
-        -ic ou2024 \
-        -t phrosty/tests/20172782_instances_templates_1.csv \
-        -s phrosty/tests/20172782_instances_science_2.csv
+      --oid 20172782 \
+      -oc ou2024 \
+      -b Y106 \
+      -r 7.551093401915147 \
+      -d -44.80718106491529 \
+      -ic ou2024 \
+      -t phrosty/tests/20172782_instances_templates_1.csv \
+      -s phrosty/tests/20172782_instances_science_2.csv
 
 *Ideally*, this would create a file ``report1.nsys-rep`` (or ``report2.nsys-rep``, or higher numbers based on what files are already in the directory), but something about that is broken; I'm not sure what.  If that file is created, be happy.  If not, it will say something like "Importer error status: Importation failed," and will leave behind a file ``report<n>.qdstrm``.  You can copy that file to another system and manually convert it to a ``.nsys-rep`` file.  On a Linux system, if you've installed the ``nsight-compute`` and ``nsight-systems`` packages (see `Nvidia's Nsight Systems installation guide <https://docs.nvidia.com/nsight-systems/InstallationGuide/index.html>`_), you can download the ``.qdstrm`` file to your system and run::
 
@@ -481,7 +479,7 @@ Command line arguments, explained
 
 Let's break down a command you were instructed to use earlier. Recall::
 
-  SNPIT_CONFIG=packages/phrosty/examples/smdc/phrosty_config_smdc.yaml python packages/phrosty/phrosty/pipeline.py \
+  SNPIT_CONFIG=packages/phrosty/phrosty_config_default.yaml python packages/phrosty/phrosty/pipeline.py \
         --oid 11 \
         -oc manual \
         -b J129 \
@@ -492,7 +490,7 @@ Let's break down a command you were instructed to use earlier. Recall::
         -t packages/phrosty/phrosty/tests/11_instances_templates_1.csv \
         -s packages/phrosty/phrosty/tests/11_instances_science_2.csv
 
-Arg-by-arg...:
+Arg-by-arg:
 
 * ``SNPIT_CONFIG`` points to your config file.
 * ``--oid`` stands for "object ID". It is read as a string; its meaning depends on the object collection (e.g. an integer catalog ID for ``ou2024``, or any name, such as a UUID, for ``manual``).
@@ -589,6 +587,8 @@ A note on running tests
 In all environment set-ups, tests should be run from ``$RUNDIR/packages/phrosty``, with the following command::
 
   pytest -vs phrosty/tests
+
+The tests always use their own config file, ``phrosty/tests/phrosty_test_config.yaml``, and ignore ``SNPIT_CONFIG``; do not point ``SNPIT_CONFIG`` at it to run ``phrosty`` yourself.  You still need ``SNPIT_DEFAULT_CONFIG`` set (see :ref:`phrosty-installation`), because the test config loads it first.
 
 .. Running on OpenUniverse data
 .. ----------------------------

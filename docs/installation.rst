@@ -15,30 +15,35 @@ System Requirements
 
 ``phrosty`` can run using either a ``cupy`` (CUDA 12.4, requires an NVIDIA GPU) or ``numpy`` backend (CPU). Empirically, you will need at least 30 GB GPU memory or 56 GB CPU memory to run these backends, respectively, for a standard 4088 x 4088 px *Roman* image.
 
-To properly set up ``phrosty``, you need to follow **one** of the sections here, followed by :ref:`installing phrosty from source <install-from-sources>`.
+To set up ``phrosty``, follow **one** of the sections below: :ref:`phrosty-local`, :ref:`phrosty-smdc`, or :ref:`phrosty-nersc-perlmutter`.
 
 .. _phrosty-local:
 
 Running locally
 ---------------
 
+You can run ``phrosty`` on your own machine in one of two ways.  **Pick one** and follow only its steps:
+
+* **Option A: a conda environment or Python venv.**  You install ``phrosty`` and its dependencies with ``pip``.
+* **Option B: a docker container.**  The Roman SNPIT docker image already has the dependencies.
+
+Step 1 covers both options.
+
 .. _phrosty-local-common-setup:
 
-Setting up directories and getting the code
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Step 1 (two options): set up directories and get the code
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-You will want to make yourself an environment to work in, such as a conda environment or python venv, as you will need to pip install some packages.  Alternatively, you can work in a docker container.
+Option A: installing the dependencies to your own environment
+"""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
 
-If you're using conda or a venv
-"""""""""""""""""""""""""""""""
-
-Go into your environment and install the ``snappl``, ``sfft``, and ``crds`` packages that ``phrosty`` needs:
+Make yourself a conda environment or Python venv, go into it, and install the ``snappl``, ``sfft``, and ``crds`` packages that ``phrosty`` needs:
 
 .. code-block:: console
 
   pip install roman-snpit-snappl sfft-romansnpit crds
 
-If you're using a docker container
+Option B: pulling the docker image
 """"""""""""""""""""""""""""""""""
 
 Depending on whether you're going to run the CPU or GPU version of ``phrosty`` (read below) you will want to pull one of two docker images:
@@ -64,6 +69,9 @@ It is possible, especially if you are running locally, that there is a better pl
 
 .. _install-from-sources:
 
+Get the code
+""""""""""""
+
 In ``$RUNDIR/packages``, check out the ``phrosty`` archive. (Eventually, ``phrosty`` will be on PyPI. As of writing this, it is not.)  If you're going to run tests and/or the examples in :ref:`usage`, also check out the ``photometry_test_data`` archive:
 
 .. code-block:: console
@@ -73,33 +81,40 @@ In ``$RUNDIR/packages``, check out the ``phrosty`` archive. (Eventually, ``phros
   git clone https://github.com/Roman-Supernova-PIT/photometry_test_data.git
   cd ..
 
-(TODO: figure out if there's a ``git-lfs`` thing people have to do.)
+``photometry_test_data`` stores its large files with `Git LFS <https://git-lfs.com>`_, so you need ``git-lfs`` installed **before** you clone it.  Without it, the clone gives you small placeholder files instead of the images, and the tests and examples fail.  Install it (for example ``conda install git-lfs`` or ``brew install git-lfs``) and run ``git lfs install`` once.  If you already cloned the repository without it, run ``git lfs pull`` inside the clone.
 
-You will need a standard default config file, which is referenced by the ``phrosty`` config files used in the examples below.  Assuming you are still in ``$RUNDIR``, run:
+Point phrosty at its config files
+"""""""""""""""""""""""""""""""""
 
-.. code-block:: console
+``phrosty`` reads two config files, each named by an environment variable:
 
-  curl -L https://raw.githubusercontent.com/Roman-Supernova-PIT/environment/refs/heads/main/local_nodb.yaml -O
-  curl -L https://raw.githubusercontent.com/Roman-Supernova-PIT/environment/refs/heads/main/container_nodb.yaml -O
+* ``SNPIT_DEFAULT_CONFIG``: a standard Roman SNPIT/``snappl`` config file with the settings shared by all SNPIT software (for example, where the images are).  The ``nodb`` files below are for running without a database.
+* ``SNPIT_CONFIG``: the ``phrosty`` config file, ``phrosty_config_default.yaml`` in your ``phrosty`` checkout.  It loads the file in ``SNPIT_DEFAULT_CONFIG`` first and then adds the ``phrosty`` settings.  You can pass it with ``-c`` instead.  (The tests do not use it; they always use ``phrosty/tests/phrosty_test_config.yaml``.)
 
-This will copy down a standard Roman SNPIT/snappl config file, which you use when you don't want to connect to any database.
+You only need **one** standard default config, the one that matches how you run ``phrosty``.  From ``$RUNDIR``:
 
-Then, set an environment variable that points to the standard default config file of your choice:
-
-.. code-block:: console
-
-  export SNPIT_DEFAULT_CONFIG=/path/to/local_nodb.yaml
-
-or:
+**If you are using conda or a venv:**
 
 .. code-block:: console
 
-  export SNPIT_DEFAULT_CONFIG=/path/to/container_nodb.yaml
+  curl -L https://raw.githubusercontent.com/Roman-Supernova-PIT/environment/refs/heads/main/configs/local_nodb.yaml -O
+  export SNPIT_DEFAULT_CONFIG=$PWD/local_nodb.yaml
+  export SNPIT_CONFIG=$PWD/packages/phrosty/phrosty_config_default.yaml
+
+These ``export`` lines last only for the current shell; run them again in a new shell, or add them to your shell's startup file.
+
+**If you are using a docker container:**
+
+.. code-block:: console
+
+  curl -L https://raw.githubusercontent.com/Roman-Supernova-PIT/environment/refs/heads/main/configs/container_nodb.yaml -O
+
+You do not need to export anything: the ``docker run`` command :ref:`below <phrosty-local-docker>` sets both variables inside the container.
 
 .. _phrosty-local-cpu:
 
-If you are going to run in a virtual/conda environment
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Step 2, Option A: install phrosty in your conda environment or venv
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 First, make sure you are in ``$RUNDIR``, and run:
 
@@ -108,9 +123,13 @@ First, make sure you are in ``$RUNDIR``, and run:
   cd packages/phrosty
   pip install .
 
-(Note: if you're developing ``phrosty``, you might want that last line to be ``pip install -e .``.  If you want to run the ``phrosty`` tests, do ``pip install -e .[test]``.)
+Use **one** of these three ``pip install`` commands, depending on what you want to do:
 
-NOTE: Eventually, ``phrosty`` will be on pip. As of writing this, it is not.  When that happens, you can replace the last three lines with just ``pip install roman-snpit-phrosty``.
+* ``pip install .``: you just want to run ``phrosty``.
+* ``pip install -e .``: you are developing ``phrosty``.  The ``-e`` (editable) install means your changes to the code take effect without reinstalling.
+* ``pip install -e .[test]``: you are developing ``phrosty`` and want to run its tests.  This also installs the packages the tests need.
+
+NOTE: Eventually, ``phrosty`` will be on PyPI. As of writing this, it is not.  When that happens, you can replace the two lines above with just ``pip install roman-snpit-phrosty``.
 
 Finally, also set the following environment variables:
 
@@ -121,7 +140,7 @@ Finally, also set the following environment variables:
 
 You can make ``CRDS_PATH`` exist in ``$RUNDIR`` instead if you want.
 
-You should be good to go now.
+You should be good to go now.  Continue with :ref:`usage`.
 
 If you have a 40GB NVIDIA GPU
 """""""""""""""""""""""""""""
@@ -137,8 +156,10 @@ You will also need to install ``cupy``.  This can be challenging, and there may 
 but you may find that you need a different CUDA version. For more help with matching your CUDA version to your ``cupy`` version, see `the cupy documentation <https://docs.cupy.dev/en/stable/install.html>`_.
 
 
-If you are going to run in a docker container
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.. _phrosty-local-docker:
+
+Step 2, Option B: run phrosty in a docker container
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 You go into the container by running:
 
@@ -160,7 +181,7 @@ You go into the container by running:
     --env CRDS_SERVER_URL=https://roman-crds.stsci.edu \
     --env CRDS_PATH=/home/crds_cache \
     --env SNPIT_DEFAULT_CONFIG=/home/container_nodb.yaml \
-    --env SNPIT_CONFIG=/packages/phrosty/phrosty_default_config.yaml \
+    --env SNPIT_CONFIG=/packages/phrosty/phrosty_config_default.yaml \
     --annotation run.oci.keep_original_groups=1 \
     rknop/roman-snpit-env:cpu-dev \
     /bin/bash
@@ -194,7 +215,7 @@ Add ``--gpus=all`` between ``docker run`` and ``-it``.  Also, replace ``rknop/ro
 .. _phrosty-smdc:
 
 Installing on SMDC
-^^^^^^^^^^^^^^^^^^
+------------------
 
 **This section will work for SN PIT members.**
 
@@ -225,7 +246,7 @@ Then, follow the instructions in `the snappl documentation about running on SMDC
 .. _phrosty-nersc-perlmutter:
 
 Installing on NERSC Perlmutter
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+------------------------------
 
 **This section will work for SN PIT members, and maybe anyone else with access to NERSC Perlmutter, which ostensibly could be you.**
 
@@ -294,9 +315,9 @@ Verify that you have access to GPUs by running:
 .. _photometry-test-data:
 
 Installing the photometry test data (recommended but optional)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+--------------------------------------------------------------
 
-If you want to run tests, and some of the examples, then you will also need to pull the photometry test data into ``$RUNDIR``:
+If you want to run tests, and some of the examples, then you will also need to pull the photometry test data into ``$RUNDIR``.  Install ``git-lfs`` first (see :ref:`install-from-sources`), then run:
 
 .. code-block:: console
 
