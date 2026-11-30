@@ -1,0 +1,1 @@
+Fix the RST formatting, links, spelling and config file references in the docs; reorganize the installation page into clear options, explain the two config environment variables, and document the git-lfs requirement for photometry_test_data.
