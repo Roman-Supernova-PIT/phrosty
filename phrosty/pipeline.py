@@ -546,7 +546,7 @@ class Pipeline:
         Returns
         -------
           sfftifier: SpaceSFFT_Flow
-            Use this object for futher SFFT work.  Be sure to
+            Use this object for further SFFT work.  Be sure to
             dereference it to free the prodigious amount of memory it
             allcoates.
 
@@ -669,7 +669,7 @@ class Pipeline:
         Do photometry on a difference image generated from sci_image
         and templ_image. Collect the output in a dictionary.
 
-        Parmaeters
+        Parameters
         ----------
           sci_image: PipelineImage
             science image wrapper
@@ -1550,26 +1550,23 @@ class Pipeline:
 # ======================================================================
 
 
-def main():
-    # Run one arg pass just to get the config file, so we can augment
-    #   the full arg parser later with config options
-    configparser = argparse.ArgumentParser( add_help=False )
-    configparser.add_argument( '-c', '--config-file', default=None,
-                               help=( "Location of the .yaml config file; defaults to the value of the "
-                                      "SNPIT_CONFIG environment varaible." ) )
-    args, leftovers = configparser.parse_known_args()
+_HELP_FLAGS = ( '-h', '--help' )
 
-    try:
-        cfg = Config.get( args.config_file, setdefault=True )
-    except RuntimeError as e:
-        if str(e) == 'No default config defined yet; run Config.init(configfile)':
-            sys.stderr.write( "Error, no configuration file defined.\n"
-                              "Either run phrosty with -c <configfile>\n"
-                              "or set the SNPIT_CONFIG environment variable.\n" )
-            sys.exit(1)
-        else:
-            raise
 
+def _build_parser():
+    """Build the argument parser with phrosty's own command-line options.
+
+    The options that come from the config file are not included; ``main``
+    adds them with ``Config.augment_argparse`` once a config is loaded.
+
+    Originally written by humans, split into its own function by Claude
+    Opus 5.5.
+
+    Returns
+    -------
+    argparse.ArgumentParser
+
+    """
     parser = argparse.ArgumentParser()
     # Put in the config_file argument, even though it will never be found, so it shows up in help
     parser.add_argument( '-c', '--config-file', help="Location of the .yaml config file" )
@@ -1653,6 +1650,72 @@ def main():
     parser.add_argument( '-s', '--science-images', type=str, default=None,
                          help="Path to file with, per line, ( path_to_image, observation_id, sca, mjd, band )" )
 
+    return parser
+
+
+_CONFIG_HOWTO = ( "Set SNPIT_CONFIG (or use -c) to the phrosty config file, and SNPIT_DEFAULT_CONFIG "
+                  "to a standard Roman SNPIT config file; see the phrosty installation docs." )
+
+
+def _config_problem( err ):
+    """Say in plain words why the config could not be loaded.
+
+    Written by Claude Opus 5.5.
+
+    Parameters
+    ----------
+    err : Exception
+        The exception raised by ``Config.get``.
+
+    Returns
+    -------
+    str or None
+        The reason, or None if ``err`` is not one of the known config problems.
+
+    """
+    msg = str( err )
+    if msg == 'No default config defined yet; run Config.init(configfile)':
+        return "no config file was given with -c, and SNPIT_CONFIG is not set"
+    substitution = 'Failed to find substitution in '
+    if msg.startswith( substitution ):
+        return f"a config file uses an environment variable that is not set: {msg[len(substitution):]}"
+    return None
+
+
+def main():
+    """
+    Written by humans, with some minor edits and stuff split out to
+    other functions by Claude Opus 5.5.
+    """
+
+    # Run one arg pass just to get the config file, so we can augment
+    #   the full arg parser later with config options
+    configparser = argparse.ArgumentParser( add_help=False )
+    configparser.add_argument( '-c', '--config-file', default=None,
+                               help=( "Location of the .yaml config file; defaults to the value of the "
+                                      "SNPIT_CONFIG environment variable." ) )
+    args, leftovers = configparser.parse_known_args()
+    want_help = any( arg in _HELP_FLAGS for arg in leftovers )
+
+    try:
+        cfg = Config.get( args.config_file, setdefault=True )
+    except Exception as e:
+        problem = _config_problem( e )
+        if want_help:
+            # Help must work without a config: show phrosty's own options and say why the
+            #   config options are missing.
+            parser = _build_parser()
+            parser.epilog = ( "Options set in the config file are not shown, because "
+                              f"{problem or f'the config could not be read ({type(e).__name__}: {e})'}.  "
+                              f"{_CONFIG_HOWTO}" )
+            parser.print_help()
+            sys.exit( 0 )
+        if problem is None:
+            raise
+        sys.stderr.write( f"Error, could not read the phrosty configuration: {problem}.\n{_CONFIG_HOWTO}\n" )
+        sys.exit( 1 )
+
+    parser = _build_parser()
     cfg.augment_argparse( parser )
     args = parser.parse_args( leftovers )
     cfg.parse_args( args )

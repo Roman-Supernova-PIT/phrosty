@@ -14,6 +14,8 @@ Once you're in the environment (whether it's a virtual environment or a containe
 
   python packages/phrosty/phrosty/pipeline.py --help
 
+``--help`` works even before you have set up a config, but then it only lists ``phrosty``'s own options, and the last lines say why the rest are missing.  Once ``SNPIT_CONFIG`` and ``SNPIT_DEFAULT_CONFIG`` are set (see :ref:`phrosty-installation`), it also lists every option from the config file, each of which you can override on the command line.
+
 ``phrosty``'s behavior, and where it looks to find various images and other files it needs, are defined by a yaml config file.  When you installed your environment, you pointed to a default config.  If you want to use a config file other than the default, you can either specify it with the ``-c`` argument, or just by setting the ``SNPIT_CONFIG`` environment variable.
 
 The ``phrosty`` config file is ``packages/phrosty/phrosty_config_default.yaml``.  It reads the standard default config named by ``SNPIT_DEFAULT_CONFIG`` first (see :ref:`phrosty-installation`), and then sets the ``phrosty`` options on top of it.  All of the examples below use it.
