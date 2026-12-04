@@ -522,7 +522,10 @@ Config file settings
 
 ``SFFT`` settings:
 
-These will be elaborated on at a later date. Sorry.
+* ``photometry.phrosty.sfft.kerpolyorder`` is the polynomial order of the spatial variation of the matching kernel (SFFT's ``KerPolyOrder``).
+* ``photometry.phrosty.sfft.sfft_kwargs`` is a dictionary of extra keyword arguments passed on to SFFT's ``SpaceSFFT_Flow``, for example ``{GKerHW: 2}`` for a matching kernel half-width of 2 pixels. It is optional; if it is missing or empty, SFFT's own defaults are used. It may not set the arguments that ``phrosty`` sets itself: the images, headers, PSFs and sky RMS values, ``KerPolyOrder`` (use ``kerpolyorder`` above) and ``BACKEND_4SUBTRACT`` (use ``--backend``).
+
+The other SFFT settings will be elaborated on at a later date. Sorry.
 
 PSF settings:
 

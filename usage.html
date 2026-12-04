@@ -5,12 +5,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Usage &#8212; phrosty 0.1.dev1+gc984b70f1 documentation</title>
+    <title>Usage &#8212; phrosty 0.1.dev1+gbb40ae13a documentation</title>
     <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=5ecbeea2" />
     <link rel="stylesheet" type="text/css" href="_static/basic.css?v=5a6b8c39" />
     <link rel="stylesheet" type="text/css" href="_static/alabaster.css?v=f3bc516d" />
     <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
-    <script src="_static/documentation_options.js?v=023046fb"></script>
+    <script src="_static/documentation_options.js?v=2d5c072f"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <link rel="index" title="Index" href="genindex.html" />
@@ -550,7 +550,11 @@ mkdir -p $SCRATCH/phrosty_temp
 <li><p><code class="docutils literal notranslate"><span class="pre">photometry.phrosty.remove_temp_dir</span></code> toggles removing or keeping the temporary directory at the end of the run.</p></li>
 </ul>
 <p><code class="docutils literal notranslate"><span class="pre">SFFT</span></code> settings:</p>
-<p>These will be elaborated on at a later date. Sorry.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">photometry.phrosty.sfft.kerpolyorder</span></code> is the polynomial order of the spatial variation of the matching kernel (SFFT’s <code class="docutils literal notranslate"><span class="pre">KerPolyOrder</span></code>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">photometry.phrosty.sfft.sfft_kwargs</span></code> is a dictionary of extra keyword arguments passed on to SFFT’s <code class="docutils literal notranslate"><span class="pre">SpaceSFFT_Flow</span></code>, for example <code class="docutils literal notranslate"><span class="pre">{GKerHW:</span> <span class="pre">2}</span></code> for a matching kernel half-width of 2 pixels. It is optional; if it is missing or empty, SFFT’s own defaults are used. It may not set the arguments that <code class="docutils literal notranslate"><span class="pre">phrosty</span></code> sets itself: the images, headers, PSFs and sky RMS values, <code class="docutils literal notranslate"><span class="pre">KerPolyOrder</span></code> (use <code class="docutils literal notranslate"><span class="pre">kerpolyorder</span></code> above) and <code class="docutils literal notranslate"><span class="pre">BACKEND_4SUBTRACT</span></code> (use <code class="docutils literal notranslate"><span class="pre">--backend</span></code>).</p></li>
+</ul>
+<p>The other SFFT settings will be elaborated on at a later date. Sorry.</p>
 <p>PSF settings:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">photometry.phrosty.psf.type</span></code> defines the type of PSF that you will be using. The default is “gaussian”. Currently accepted: <code class="docutils literal notranslate"><span class="pre">gaussian</span></code>, <code class="docutils literal notranslate"><span class="pre">A25ePSF</span></code>, <code class="docutils literal notranslate"><span class="pre">ou24PSF</span></code>, <code class="docutils literal notranslate"><span class="pre">ou24PSF_photonshoot</span></code>, and <code class="docutils literal notranslate"><span class="pre">STPSF</span></code>.</p></li>
