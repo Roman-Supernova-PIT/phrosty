@@ -42,6 +42,7 @@ def test_pipeline_run_simple_gauss1( config ):
     #   find yourself doing that in anything other than a test like this where you're
     #   VERY careful to restore things after you are done, then you're doing it wrong.
     orig_psf = config.value( 'photometry.phrosty.psf.type' )
+    orig_psf_params = config.value( 'photometry.phrosty.psf.params' )
 
     try:
         config._static = False
@@ -150,6 +151,7 @@ def test_pipeline_run_simple_gauss1( config ):
     finally:
         # Fix the naughty damage we did to config
         config.set_value( 'photometry.phrosty.psf.type', orig_psf )
+        config.set_value( 'photometry.phrosty.psf.params', orig_psf_params )
         config._static = True
 
 

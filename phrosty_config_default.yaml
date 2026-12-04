@@ -17,6 +17,9 @@ photometry:
     sfft:
       radius_cut_detmask: 2
       kerpolyorder: 2
+      # Extra keyword arguments for sfft's SpaceSFFT_Flow, e.g. {GKerHW: 2}.
+      # Empty means SFFT's own defaults.
+      sfft_kwargs: {}
 
     psf:
       type: gaussian

@@ -1,0 +1,1 @@
+``test_pipeline_run_simple_gauss1`` now restores ``photometry.phrosty.psf.params``, so later tests no longer run with its PSF.

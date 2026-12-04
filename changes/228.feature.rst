@@ -1,0 +1,1 @@
+SFFT keyword arguments can be set in the config: ``photometry.phrosty.sfft.sfft_kwargs`` (for example ``{GKerHW: 2}``) is passed on to ``SpaceSFFT_Flow``.

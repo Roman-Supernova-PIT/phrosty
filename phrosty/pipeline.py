@@ -37,6 +37,52 @@ from snappl.logger import SNLogger
 # from snappl.utils import asUUID
 
 
+# Arguments of SpaceSFFT_Flow that phrosty sets itself.  They may not be
+#  given in photometry.phrosty.sfft.sfft_kwargs.
+_SFFT_ARGS_SET_BY_PHROSTY = frozenset( [ 'hdr_target', 'hdr_object', 'target_skyrms', 'object_skyrms',
+                                         'PixA_target', 'PixA_object', 'PixA_targetVar', 'PixA_objectVar',
+                                         'PixA_target_DMASK', 'PixA_object_DMASK', 'PSF_target', 'PSF_object',
+                                         'KerPolyOrder', 'BACKEND_4SUBTRACT' ] )
+
+
+def sfft_kwargs_from_config():
+    """Read the extra keyword arguments for SpaceSFFT_Flow from the config.
+
+    They are in the dictionary ``photometry.phrosty.sfft.sfft_kwargs``
+    (for example ``{GKerHW: 2}``).  A missing or empty entry means no
+    extra arguments, so SFFT uses its own defaults.
+
+    Returns
+    -------
+      dict
+        The keyword arguments to pass on to SpaceSFFT_Flow.
+
+    Raises
+    ------
+      TypeError
+        If the config entry is not a dictionary.
+
+      ValueError
+        If it names an argument that phrosty sets itself (the images,
+        headers, PSFs, sky RMS values, ``KerPolyOrder``, which is
+        ``photometry.phrosty.sfft.kerpolyorder``, and
+        ``BACKEND_4SUBTRACT``, which is the ``--backend`` option).
+
+    """
+    sfft_kwargs = Config.get().value( 'photometry.phrosty.sfft.sfft_kwargs', None )
+    if sfft_kwargs is None:
+        return {}
+    if not isinstance( sfft_kwargs, dict ):
+        raise TypeError( f'photometry.phrosty.sfft.sfft_kwargs must be a dictionary, '
+                         f'got {type(sfft_kwargs).__name__}.' )
+    reserved = sorted( _SFFT_ARGS_SET_BY_PHROSTY.intersection( sfft_kwargs ) )
+    if reserved:
+        raise ValueError( f'photometry.phrosty.sfft.sfft_kwargs may not set {reserved}: phrosty sets these '
+                          f'itself (use photometry.phrosty.sfft.kerpolyorder for KerPolyOrder and '
+                          f'--backend for BACKEND_4SUBTRACT).' )
+    return dict( sfft_kwargs )
+
+
 class PipelineImage:
     """Holds a snappl.image.Image, with some other stuff the pipeline needs."""
 
@@ -594,7 +640,8 @@ class Pipeline:
                                     PSF_target=sci_psf,
                                     PSF_object=templ_psf,
                                     KerPolyOrder=Config.get().value('photometry.phrosty.sfft.kerpolyorder'),
-                                    BACKEND_4SUBTRACT=self.backend
+                                    BACKEND_4SUBTRACT=self.backend,
+                                    **sfft_kwargs_from_config()
                                   )
 
         sfftifier.resample_image_mask_psf()
