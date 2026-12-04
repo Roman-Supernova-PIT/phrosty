@@ -19,8 +19,8 @@ classifiers = [
 dependencies = [
   "matplotlib",
   "nvtx",
-  "roman-snpit-snappl>=0.28.0,<1.0.0",
-  "sfft-romansnpit>=1.6.4dev11",
+  "roman-snpit-snappl>=0.51.0,<1.0.0",
+  "sfft-romansnpit>=1.6.4.dev13",
 ]
 license-files = ["LICENSE"]
 
@@ -33,7 +33,11 @@ content-type = "text/x-rst"
 phrosty = "phrosty.pipeline:main"
 
 [project.optional-dependencies]
+ou2024 = [
+    "roman-snpit-snappl-ou2024",
+]
 test = [
+    "roman-snpit-snappl-ou2024",
     "pytest",
     "pytest-doctestplus",
     "pytest-cov",

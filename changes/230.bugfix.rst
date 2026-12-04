@@ -1,0 +1,1 @@
+Require ``roman-snpit-snappl>=0.51.0`` and ``sfft-romansnpit>=1.6.4.dev13``; add ``roman-snpit-snappl-ou2024`` as an optional dependency (``ou2024`` and ``test`` extras).
