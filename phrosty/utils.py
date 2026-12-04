@@ -1,8 +1,11 @@
-__all__ = [ 'band_aliases', 'map_band', 'managed_pool' ]
+__all__ = [ 'band_aliases', 'map_band', 'managed_pool', 'rss_report' ]
 
 import contextlib
 import gc
 from multiprocessing import Pool
+import os
+import resource
+import sys
 
 import nvtx
 
@@ -52,6 +55,35 @@ def band_aliases( band_input ):
     # Try the spelling the user actually wrote first
     aliases.sort( key=lambda b: b != band_input )
     return aliases
+
+
+def rss_report():
+    """Report this process's current and peak resident memory (RSS).
+
+    Used for the mem_trace config option.  Unlike tracemalloc, this
+    has no overhead and also counts memory allocated outside of
+    Python's tracking (e.g. by FFT libraries).  Covers only this
+    process, not any pool workers or GPU memory.
+
+    Written by Claude Opus 5.5.
+
+    Returns
+    -------
+      str
+        e.g. "RSS 12.3 GB (peak 18.4 GB)".  Current RSS is read from
+        /proc, so on systems without it (e.g. macOS) only the peak is
+        reported.
+
+    """
+    # ru_maxrss is in kilobytes on Linux but bytes on macOS
+    peak = resource.getrusage( resource.RUSAGE_SELF ).ru_maxrss
+    peak_gb = peak / 2**30 if sys.platform == 'darwin' else peak / 2**20
+    try:
+        with open( '/proc/self/statm' ) as ifp:
+            cur_gb = int( ifp.read().split()[1] ) * os.sysconf( 'SC_PAGE_SIZE' ) / 2**30
+        return f"RSS {cur_gb:.2f} GB (peak {peak_gb:.2f} GB)"
+    except OSError:
+        return f"peak RSS {peak_gb:.2f} GB"
 
 
 @contextlib.contextmanager

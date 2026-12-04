@@ -1,0 +1,1 @@
+A failed FITS write with ``nwrite=1`` is now logged instead of raising a ``TypeError`` from the error handler.
