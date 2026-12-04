@@ -5,7 +5,7 @@ pip install -e .
 cd /home/sfft 
 pip install -e . 
 cd /home/phrosty 
-SNPIT_CONFIG=/home/phrosty/examples/perlmutter/phrosty_config.yaml \
+SNPIT_CONFIG=../../phrosty_config_default.yaml \
 python phrosty/pipeline.py \
       -oc ou2024 \
       -ic ou2024 \
@@ -14,7 +14,4 @@ python phrosty/pipeline.py \
       -d -44.80718106491529 \
       -b R062 \
       -t /home/phrosty/examples/perlmutter/20172782_instances_templates_1.csv \
-      -s /home/phrosty/examples/perlmutter/20172782_instances_science.csv \
-      --photometry-phrosty-nprocs 9 \
-      --photometry-phrosty-nwrite 5 \
-      --photometry-phrosty-verbose
+      -s /home/phrosty/examples/perlmutter/20172782_instances_science.csv
