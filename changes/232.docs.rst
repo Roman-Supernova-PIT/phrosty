@@ -1,0 +1,1 @@
+Replace the removed ``-p``, ``-w`` and ``-v`` options in the usage docs and the Perlmutter example with ``photometry.phrosty.nprocs``, ``nwrite`` and ``verbose`` (``--photometry-phrosty-nprocs``, ``--photometry-phrosty-nwrite``, ``--photometry-phrosty-verbose``).
