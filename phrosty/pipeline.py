@@ -3,6 +3,7 @@ __all__ = [ 'PipelineImage', 'Pipeline' ]
 # Imports STANDARD
 import argparse
 from functools import partial
+import gc
 import logging
 import numpy as np
 import nvtx
@@ -10,7 +11,6 @@ import pathlib
 import re
 import shutil
 import sys
-import tracemalloc
 import uuid
 
 # Imports ASTRO
@@ -23,7 +23,7 @@ import fitsio
 # Imports INTERNAL
 import phrosty
 from phrosty.imagesubtraction import interpolate_over_bad_pixels, sky_subtract, stampmaker
-from phrosty.utils import band_aliases, map_band, managed_pool
+from phrosty.utils import band_aliases, map_band, managed_pool, rss_report
 from sfft.SpaceSFFTFlow import SpaceSFFT_Flow
 from snappl.dbclient import SNPITDBClient
 from snappl.diaobject import DiaObject
@@ -832,9 +832,8 @@ class Pipeline:
 
         SNLogger.debug( "Done adding to results dict" )
         if self.mem_trace:
-            SNLogger.info( f"After adding to results dict for \
-                            {one_pair['observation_id']} {one_pair['sca']}, memory usage = \
-                            {tracemalloc.get_traced_memory()[1]/(1024**2):.2f} MB" )
+            SNLogger.info( f"Memory after adding to results dict for "
+                           f"{one_pair['observation_id']} {one_pair['sca']}: {rss_report()}" )
 
     def extract_args_for_stampmaker( self, *args ):
         snapplimg, diaoutdir, savename, datatype, pipelineimg = args
@@ -1142,8 +1141,15 @@ class Pipeline:
 
             return results_savepath
 
-    def write_fits_file( self, data, header, savepath ):
+    @staticmethod
+    def write_fits_file( data, header, savepath ):
         """Helper function for writing fits files.
+
+        This is a staticmethod so that handing it to a process pool
+        (fits_writer_pool.apply_async) only sends the function's name
+        and its arguments to the worker. As a regular method,
+        self.write_fits_file would pickle the whole Pipeline,
+        including any image arrays currently loaded, for every write.
 
         Parameters
         ----------
@@ -1205,10 +1211,6 @@ class Pipeline:
             was run, otherwise None.
 
         """
-        if self.mem_trace:
-            tracemalloc.start()
-            tracemalloc.reset_peak()
-
         if through_step is None:
             through_step = 'make_lightcurve'
 
@@ -1228,9 +1230,8 @@ class Pipeline:
             SNLogger.info( "Running sky subtraction" )
             with nvtx.annotate( "skysub", color=0xff8888 ):
                 self.sky_sub_all_images()
-
-        if self.mem_trace:
-            SNLogger.info( f"After sky_subtract, memory usage = {tracemalloc.get_traced_memory()[1]/(1024**2):.2f} MB" )
+            if self.mem_trace:
+                SNLogger.info( f"Memory after sky_subtract: {rss_report()}" )
 
         if 'get_psfs' in steps:
             # After this step, all images (both science and template) will
@@ -1239,9 +1240,8 @@ class Pipeline:
             SNLogger.info( 'Getting PSFs...' )
             with nvtx.annotate( 'getpsfs', color=0xff8888 ):
                 self.get_psfs()
-
-        if self.mem_trace:
-            SNLogger.info( f'After get_psfs, memory usage = {tracemalloc.get_traced_memory()[1]/(1024**2):.2f} MB' )
+            if self.mem_trace:
+                SNLogger.info( f"Memory after get_psfs: {rss_report()}" )
 
         # Create a process pool to write fits files
         with managed_pool( self.nwrite, wait_label='fits_write_wait' ) as fits_writer_pool:
@@ -1287,6 +1287,8 @@ class Pipeline:
                                 SNLogger.debug(f'Failure in align_and_preconvolve! Reason: {e}')
                                 if self.catchfailures:
                                     self.failures['align_and_preconvolve'].append(fail_info)
+                        if self.mem_trace:
+                            SNLogger.info( f"Memory after align_and_preconvolve: {rss_report()}" )
 
                     if 'subtract' in steps and not i_failed_gpu:
                         SNLogger.info( "...subtract" )
@@ -1303,6 +1305,8 @@ class Pipeline:
                                 SNLogger.debug(f'Failure in subtraction! Failure is: {e}')
                                 if self.catchfailures:
                                     self.failures['subtract'].append(fail_info)
+                        if self.mem_trace:
+                            SNLogger.info( f"Memory after subtract: {rss_report()}" )
 
                     if 'find_decorrelation' in steps and not i_failed_gpu:
                         SNLogger.info( "...find_decorrelation" )
@@ -1330,6 +1334,8 @@ class Pipeline:
                                 SNLogger.debug(f'Failure in generate variance! Reason: {e}')
                                 if self.catchfailures:
                                     self.failures['variance'].append(fail_info)
+                        if self.mem_trace:
+                            SNLogger.info( f"Memory after find_decorrelation and variance: {rss_report()}" )
 
                     if 'apply_decorrelation' in steps and not i_failed_gpu:
                         try:
@@ -1363,7 +1369,7 @@ class Pipeline:
                                             self.write_fits_file( sfftifier.op.asnumpy( decorimg ), hdr, savepath )
                                         except Exception as e:
                                             SNLogger.warning( f"FITS writing failure: {e}" )
-                                            partial( log_fits_write_error( savepath ) )
+                                            log_fits_write_error( savepath, e )
                             sci_image.decorr_psf_path[ templ_image.image.name ] = decorr_psf_path
                             sci_image.decorr_zptimg_path[ templ_image.image.name ] = decorr_zptimg_path
                             sci_image.decorr_diff_path[ templ_image.image.name ] = decorr_diff_path
@@ -1373,6 +1379,8 @@ class Pipeline:
                             SNLogger.debug( f"Failure in apply_decorrelation! Reason: {e}" )
                             if self.catchfailures:
                                 self.failures['apply_decorrelation'].append(fail_info)
+                        if self.mem_trace:
+                            SNLogger.info( f"Memory after apply_decorrelation: {rss_report()}" )
 
                     if self.keep_intermediate and not i_failed_gpu:
                         # Each key is the file prefix addition.
@@ -1438,12 +1446,22 @@ class Pipeline:
                                 self.write_fits_file( data, header, savepath=savepath )
 
                     SNLogger.info( f"DONE processing {sci_image.image.name} minus {templ_image.image.name}" )
-                    if self.mem_trace:
-                        SNLogger.info( f"After preprocessing, subtracting, and postprocessing \
-                                        a science image, memory usage = \
-                                         {tracemalloc.get_traced_memory()[1]/(1024**2):.2f} MB" )
+
+                    # Drop every reference to this pair's SFFT arrays before the next pair
+                    #   allocates its own, so two pairs are never in memory at once.
+                    #   (img and data are loop variables above that point at sfftifier arrays.
+                    #   Some of these names only exist if their step ran, hence = None, not del.)
+                    sfftifier = None
+                    diff_var = None
+                    decorimg = None
+                    img = None
+                    write_filepaths = None
+                    data = None
+                    gc.collect()
 
                     sci_image.free()
+                    if self.mem_trace:
+                        SNLogger.info( f"Memory after freeing pair: {rss_report()}" )
 
                 SNLogger.info( f"DONE with all science images for template {templ_image.image.name}" )
                 templ_image.free()
@@ -1535,9 +1553,8 @@ class Pipeline:
                                             raise
 
             SNLogger.info('...finished making stamps.')
-
-        if self.mem_trace:
-            SNLogger.info( f"After make_stamps, memory usage = {tracemalloc.get_traced_memory()[1]/(1024**2):.2f} MB" )
+            if self.mem_trace:
+                SNLogger.info( f"Memory after make_stamps: {rss_report()}" )
 
         lightcurve_path = None
         if 'make_lightcurve' in steps:
@@ -1574,10 +1591,8 @@ class Pipeline:
                 # ax.imshow(check_image_data, origin='lower', vmin=norm[0], vmax=norm[1])
                 # self.aperture.plot(color='red', lw='2', ax=ax)
                 # plt.savefig('/home/aperture_stamp.pdf')
-
-        if self.mem_trace:
-            SNLogger.info( f"After make_lightcurve, memory usage = \
-                            {tracemalloc.get_traced_memory()[1]/(1024**2):.2f} MB" )
+            if self.mem_trace:
+                SNLogger.info( f"Memory after make_lightcurve: {rss_report()}" )
 
         if self.remove_temp_dir:
             self.clear_contents( self.temp_dir )
