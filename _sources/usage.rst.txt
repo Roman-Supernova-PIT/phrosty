@@ -515,7 +515,7 @@ Config file settings
 
 * ``photometry.phrosty.nprocs`` is the number of computation processes. e.g., if you do ``nprocs: 3``, you will have 3 parallel sky subtraction processes going on. This does not apply to the GPU-based portion of the code, which is always serial, even if you use the numpy backend.
 * ``photometry.phrosty.nwrite`` is the number of file writing processes.
-* ``photometry.phrosty.mem_trace`` toggles memory tracing with ``tracemalloc``. Only works for CPU parts.
+* ``photometry.phrosty.mem_trace`` toggles logging the main process's CPU memory (current and peak RSS) after each pipeline step. Current RSS is only available on Linux; elsewhere only the peak is logged. Memory used by pool worker processes and GPU memory are not included.
 * ``photometry.phrosty.verbose`` toggles verbose stdout.
 * ``photometry.phrosty.keep_intermediate`` toggles keeping certain intermediate files instead of automatically deleting them at the end of the run.
 * ``photometry.phrosty.remove_temp_dir`` toggles removing or keeping the temporary directory at the end of the run.

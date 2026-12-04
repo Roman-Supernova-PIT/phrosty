@@ -5,12 +5,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Usage &#8212; phrosty 0.1.dev1+g7d5230978 documentation</title>
+    <title>Usage &#8212; phrosty 0.1.dev1+gb60eef76e documentation</title>
     <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=5ecbeea2" />
     <link rel="stylesheet" type="text/css" href="_static/basic.css?v=5a6b8c39" />
     <link rel="stylesheet" type="text/css" href="_static/alabaster.css?v=f3bc516d" />
     <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
-    <script src="_static/documentation_options.js?v=c8d2df1b"></script>
+    <script src="_static/documentation_options.js?v=48e09570"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <link rel="index" title="Index" href="genindex.html" />
@@ -544,7 +544,7 @@ mkdir -p $SCRATCH/phrosty_temp
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">photometry.phrosty.nprocs</span></code> is the number of computation processes. e.g., if you do <code class="docutils literal notranslate"><span class="pre">nprocs:</span> <span class="pre">3</span></code>, you will have 3 parallel sky subtraction processes going on. This does not apply to the GPU-based portion of the code, which is always serial, even if you use the numpy backend.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">photometry.phrosty.nwrite</span></code> is the number of file writing processes.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">photometry.phrosty.mem_trace</span></code> toggles memory tracing with <code class="docutils literal notranslate"><span class="pre">tracemalloc</span></code>. Only works for CPU parts.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">photometry.phrosty.mem_trace</span></code> toggles logging the main process’s CPU memory (current and peak RSS) after each pipeline step. Current RSS is only available on Linux; elsewhere only the peak is logged. Memory used by pool worker processes and GPU memory are not included.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">photometry.phrosty.verbose</span></code> toggles verbose stdout.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">photometry.phrosty.keep_intermediate</span></code> toggles keeping certain intermediate files instead of automatically deleting them at the end of the run.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">photometry.phrosty.remove_temp_dir</span></code> toggles removing or keeping the temporary directory at the end of the run.</p></li>
