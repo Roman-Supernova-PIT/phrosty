@@ -15,6 +15,6 @@ python phrosty/pipeline.py \
       -b R062 \
       -t /home/phrosty/examples/perlmutter/20172782_instances_templates_1.csv \
       -s /home/phrosty/examples/perlmutter/20172782_instances_science.csv \
-      -p 9 \
-      -w 5 \
-      -v
+      --photometry-phrosty-nprocs 9 \
+      --photometry-phrosty-nwrite 5 \
+      --photometry-phrosty-verbose
