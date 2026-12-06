@@ -23,7 +23,7 @@ import fitsio
 # Imports INTERNAL
 import phrosty
 from phrosty.imagesubtraction import interpolate_over_bad_pixels, sky_subtract, stampmaker
-from phrosty.utils import ImageLookupError, _cfg, band_aliases, map_band, managed_pool, rss_report
+from phrosty.utils import ImageLookupError, band_aliases, cfg_value, map_band, managed_pool, rss_report
 from sfft.SpaceSFFTFlow import SpaceSFFT_Flow
 from snappl.dbclient import SNPITDBClient
 from snappl.diaobject import DiaObject
@@ -820,7 +820,7 @@ class Pipeline:
                     nmatch[ id( p ) ] = n
         sci = [ d[ id( p ) ] for p in self.science_images if id( p ) in d ]
         gauge = float( np.median( sci ) ) if sci else 0.0
-        flagmag = float( _cfg( 'photometry.phrosty.zp.flag_mag', 0.03 ) )
+        flagmag = float( cfg_value( 'photometry.phrosty.zp.flag_mag', 0.03 ) )
         for p in imgs:
             if id( p ) in d:
                 p.dzp_star = d[ id( p ) ] - gauge
@@ -1051,7 +1051,7 @@ class Pipeline:
         results_dict['star_ratio'] = diag.get( 'star_ratio', np.nan )
         results_dict['star_resid'] = diag.get( 'star_resid', np.nan )
         results_dict['n_check_stars'] = diag.get( 'n_check_stars', 0 )
-        use_phase = ( _cfg( 'photometry.phrosty.psf.phase_correct', False )
+        use_phase = ( cfg_value( 'photometry.phrosty.psf.phase_correct', False )
                       and templ_image.image.name in sci_image.decorr_psf_phase_path )
         results_dict['phase_correct'] = bool( use_phase )
 
@@ -1105,7 +1105,7 @@ class Pipeline:
             results_dict['zp_flag'] = sci_image.zp_flag
             # optionally replace the header zeropoint by the star-based one
             results_dict['zpt'] = results_dict['zpt_header'] + ( sci_image.dzp_star
-                                   if _cfg( 'photometry.phrosty.zp.star_calibrate', False ) else 0.0 )
+                                   if cfg_value( 'photometry.phrosty.zp.star_calibrate', False ) else 0.0 )
             results_dict['success'] = True
             SNLogger.debug( "...make_phot_info_dict done." )
 
@@ -1546,7 +1546,7 @@ class Pipeline:
             SNLogger.info( "Running sky subtraction" )
             with nvtx.annotate( "skysub", color=0xff8888 ):
                 self.sky_sub_all_images()
-            if _cfg( 'photometry.phrosty.zp.star_check', True ):
+            if cfg_value( 'photometry.phrosty.zp.star_check', True ):
                 SNLogger.info( "Checking per-exposure zeropoints against stars" )
                 try:
                     self.star_zeropoints()
@@ -1635,7 +1635,7 @@ class Pipeline:
                         with nvtx.annotate( "find_decor", color=0xcc44ff ):
                             try:
                                 sfftifier.find_decorrelation()
-                                if _cfg( 'photometry.phrosty.sfft.health_check', True ):
+                                if cfg_value( 'photometry.phrosty.sfft.health_check', True ):
                                     sci_image.subdiag[ templ_image.image.name ] = self.subtraction_health(
                                         sfftifier, sci_image=sci_image, templ_image=templ_image )
                             except Exception as e:
@@ -1699,7 +1699,7 @@ class Pipeline:
                             sci_image.decorr_zptimg_path[ templ_image.image.name ] = decorr_zptimg_path
                             sci_image.decorr_diff_path[ templ_image.image.name ] = decorr_diff_path
 
-                            if _cfg( 'photometry.phrosty.psf.phase_correct', False ):
+                            if cfg_value( 'photometry.phrosty.psf.phase_correct', False ):
                                 # decorrelated PSF rendered at the object's sub-pixel position
                                 SNLogger.info( "...phase-correct photometry PSF" )
                                 phase_psf, px, py, px0, py0 = self.make_phase_psf( sfftifier, sci_image, templ_image )

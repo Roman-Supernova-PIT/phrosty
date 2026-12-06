@@ -1,4 +1,4 @@
-__all__ = [ 'ImageLookupError', 'band_aliases', 'map_band', 'managed_pool', 'rss_report' ]
+__all__ = [ 'ImageLookupError', 'band_aliases', 'cfg_value', 'map_band', 'managed_pool', 'rss_report' ]
 
 import contextlib
 import gc
@@ -17,7 +17,7 @@ class ImageLookupError( RuntimeError ):
     """An image named in an input CSV file could not be loaded from the image collection."""
 
 
-def _cfg( key, default ):
+def cfg_value( key, default ):
     """Return the config value for key, or default if it is missing, None, or the config can't be read."""
     try:
         v = Config.get().value( key, default=default )
