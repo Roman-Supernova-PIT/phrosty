@@ -1,0 +1,1 @@
+Add ``CLAUDE.md``, the instructions that AI coding agents follow when they work on phrosty: issue-based branches, asking the user before decisions, the checks to run before finishing a change, and phrosty's conventions for the changelog, documentation, tests and code style.
