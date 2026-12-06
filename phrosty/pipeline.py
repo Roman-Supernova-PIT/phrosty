@@ -199,7 +199,9 @@ class PipelineImage:
         """Return (and cache) the snappl PSF object for this image."""
         if self.psfobj is None:
             psftype = self.config.value( 'photometry.phrosty.psf.type' )
-            psfparams = self.config.value( 'photometry.phrosty.psf.params' )
+            # Some PSF types (e.g. STPSF) need no parameters, so params is optional
+            # (missing, or present but empty, both mean no parameters).
+            psfparams = self.config.value( 'photometry.phrosty.psf.params', default={} ) or {}
             self.psfobj = PSF.get_psf_object( psftype, x=x, y=y,
                                             band=self.image.band,
                                             observation_id=self.image.observation_id,
@@ -241,18 +243,7 @@ class PipelineImage:
             x = float( np.floor( x + 0.5 ) )
             y = float( np.floor( y + 0.5 ) )
 
-            if self.psfobj is None:
-                psftype = self.config.value( 'photometry.phrosty.psf.type' )
-                # Some PSF types (e.g. STPSF) need no parameters, so params is optional
-                # (missing, or present but empty, both mean no parameters).
-                psfparams = self.config.value( 'photometry.phrosty.psf.params', default={} ) or {}
-                self.psfobj = PSF.get_psf_object( psftype, x=x, y=y,
-                                                band=self.image.band,
-                                                observation_id=self.image.observation_id,
-                                                sca=self.image.sca,
-                                                **psfparams )
-
-            stamp = self.psfobj.get_stamp( x, y )
+            stamp = self.get_psf_object( x, y ).get_stamp( x, y )
             if self.keep_intermediate:
                 outfile = self.save_dir / f"psf_{self.image.name}.fits"
                 fitsio.write( outfile, stamp, clobber=True )
@@ -779,8 +770,10 @@ class Pipeline:
         pos = xy[keep, :2]
         ann = CircularAnnulus( pos, 12, 20 )
         skyv = np.array( [ np.median( m.multiply( data )[ m.data > 0 ] ) for m in ann.to_mask( method="center" ) ] )
-        a4 = aperture_photometry( data, CircularAperture( pos, 4 ), method='exact' )['aperture_sum'].value - skyv * np.pi * 16
-        a8 = aperture_photometry( data, CircularAperture( pos, 8 ), method='exact' )['aperture_sum'].value - skyv * np.pi * 64
+        a4 = ( aperture_photometry( data, CircularAperture( pos, 4 ), method='exact' )['aperture_sum'].value
+               - skyv * np.pi * 16 )
+        a8 = ( aperture_photometry( data, CircularAperture( pos, 8 ), method='exact' )['aperture_sum'].value
+               - skyv * np.pi * 64 )
         good = ( a4 > 50 * sd ) & ( a8 > 0 )
         if good.sum() < 5:
             return np.zeros( ( 0, 3 ) )
@@ -844,7 +837,8 @@ class Pipeline:
             else:
                 p.dzp_star, p.n_zp_stars = 0.0, 0
             p.zp_flag = bool( abs( p.dzp_star ) > flagmag or p.n_zp_stars < 8 )
-            SNLogger.info( f"star zeropoint: {p.image.name}: header {zph[ id( p ) ]:.4f}, star correction {p.dzp_star:+.4f} mag "
+            SNLogger.info( f"star zeropoint: {p.image.name}: header {zph[ id( p ) ]:.4f}, "
+                           f"star correction {p.dzp_star:+.4f} mag "
                            f"({p.n_zp_stars} stars){'  FLAG' if p.zp_flag else ''}" )
 
     def subtraction_health( self, sfftifier, n_max=80, sci_image=None, templ_image=None ):
@@ -874,7 +868,9 @@ class Pipeline:
             if tab is None or len( tab ) == 0:
                 return out
             xc, yc = ( 'x_centroid', 'y_centroid' ) if 'x_centroid' in tab.colnames else ( 'xcentroid', 'ycentroid' )
-            tab = tab[ ( tab['peak'] < 300 ) & ( tab[xc] > 40 ) & ( tab[xc] < n1 - 40 ) & ( tab[yc] > 40 ) & ( tab[yc] < n0 - 40 ) ]
+            tab = tab[ ( tab['peak'] < 300 )
+                       & ( tab[xc] > 40 ) & ( tab[xc] < n1 - 40 )
+                       & ( tab[yc] > 40 ) & ( tab[yc] < n0 - 40 ) ]
             xy = np.c_[ tab[xc], tab[yc], tab['peak'] ]
             xy = xy[ np.argsort( xy[:, 2] )[::-1] ]
             # fix 4: DQ-aware selection.  Stars with flagged (interpolated) pixels in their core in EITHER image read a
@@ -909,13 +905,16 @@ class Pipeline:
                     ra, dec = swcs.pixel_to_world( px, py )
                     tx, ty = twcs.world_to_pixel( ra, dec )
                     txi, tyi = int( round( tx ) ), int( round( ty ) )
-                    if not ( 4 <= txi < tbad.shape[1] - 4 and 4 <= tyi < tbad.shape[0] - 4 ) or tbad[ tyi-4:tyi+5, txi-4:txi+5 ].any():
+                    if ( not ( 4 <= txi < tbad.shape[1] - 4 and 4 <= tyi < tbad.shape[0] - 4 )
+                         or tbad[ tyi-4:tyi+5, txi-4:txi+5 ].any() ):
                         continue
+
                 def _ap( im ):
                     ann = CircularAnnulus( ( sx, sy ), 15, 25 ).to_mask( method='center' ).multiply( im )
                     v = ann[ ann != 0 ]
                     sky = float( np.median( v ) ) if len( v ) > 20 else 0.0
-                    return float( aperture_photometry( im - sky, CircularAperture( ( sx, sy ), 5 ), method='exact' )['aperture_sum'][0] )
+                    return float( aperture_photometry( im - sky, CircularAperture( ( sx, sy ), 5 ),
+                                                       method='exact' )['aperture_sum'][0] )
                 fs, ft, fd = _ap( cs ), _ap( ct ), _ap( dd )
                 if ft > 20 * sd:
                     ratios.append( fs / ft )
@@ -926,7 +925,8 @@ class Pipeline:
                 out['n_check_stars'] = len( ratios )
         except Exception as ex:
             SNLogger.warning( f"subtraction_health: star check failed ({ex})" )
-        SNLogger.info( f"subtraction health: kernel sum {out['kernel_sum']:.4f}, stars science/template {out['star_ratio']:.4f}, "
+        SNLogger.info( f"subtraction health: kernel sum {out['kernel_sum']:.4f}, "
+                       f"stars science/template {out['star_ratio']:.4f}, "
                        f"stars residue/template {out['star_resid']:+.4f} (n={out['n_check_stars']})" )
         return out
 
@@ -1101,7 +1101,8 @@ class Pipeline:
                                     data=psf_img.data )
 
             SNLogger.debug( "...make_phot_info_dict doing photometry" )
-            results_dict.update( self.phot_at_coords( diff_img, psf, pxcoords=pxcoords, ap_r=ap_r, fitcoords=fitcoords ) )
+            results_dict.update( self.phot_at_coords( diff_img, psf, pxcoords=pxcoords, ap_r=ap_r,
+                                                      fitcoords=fitcoords ) )
             # Add additional info to the results dictionary so it can be merged into a nice file later.
             SNLogger.debug( "...make_phot_info_dict getting zeropoint" )
 
