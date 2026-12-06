@@ -613,51 +613,36 @@ The output files, which will be named like ``[observation_id]/[a bunch of random
   from astropy.table import Table
   lc = Table.read('40753b1b-9248-4e58-a625-a9354dac18aa_R062.pq', format='parquet')
 
-The column headers in the output ``pq`` files are:
+Each row is one science/template pair: the photometry of the object on the difference image made from that pair. The columns in the output ``pq`` files are:
 
-* ``mjd``
-* ``flux``
-* ``flux_err``
-* ``zpt``
-* ``NEA``
-* ``sky_rms``
-* ``observation_id``
-* ``sca``
-* ``pix_x``
-* ``pix_y``
-* ``science_name``
-* ``template_name``
-* ``science_id``
-* ``template_id``
-* ``template_observation_id``
-* ``template_sca``
-* ``aperture_sum``
-* ``mag``
-* ``mag_err``
-* ``success``
-* ``phase_correct``
-* ``kernel_sum``
-* ``star_ratio``
-* ``star_resid``
-* ``n_check_stars``
-* ``zpt_header``
-* ``dzp_star``
-* ``n_zp_stars``
-* ``zp_flag``
-
-The last nine columns are:
-
+* ``mjd``: the MJD of the science image, in days.
+* ``flux``: the flux of the object from PSF fitting on the difference image, at the object's position (forced photometry), in DN/s. With ``photometry.phrosty.psf.phase_correct``, the fit uses the phase-corrected PSF on the full difference image; otherwise it uses the decorrelated PSF on the difference image stamp.
+* ``flux_err``: the uncertainty on ``flux``, in DN/s.
+* ``zpt``: the zeropoint, so that the AB magnitude of the object is ``-2.5 log10( flux ) + zpt``. It is the science image's header zeropoint at the object's position (``zpt_header``), plus ``dzp_star`` with ``photometry.phrosty.zeropoint.star_calibrate``.
+* ``NEA``: the noise-equivalent area of the PSF, in pixels\ :sup:`2`. ``phrosty`` doesn't fill this in yet, so it is always NaN.
+* ``sky_rms``: the median sky RMS of the science image from sky subtraction, in DN/s.
+* ``observation_id``: the observation ID of the science image.
+* ``sca``: the detector (SCA) of the science image.
+* ``pix_x``, ``pix_y``: the position of the object on the science image, in pixels, counting from 0.
+* ``science_name``, ``template_name``: the names of the science and template images.
+* ``science_id``, ``template_id``: the IDs of the science and template images.
+* ``template_observation_id``: the observation ID of the template image.
+* ``template_sca``: the detector (SCA) of the template image.
+* ``aperture_sum``: the flux of the object in a 3 pixel radius aperture on the difference image, after background subtraction, in DN/s.
+* ``mag``: the instrumental magnitude ``-2.5 log10( flux )``, without the zeropoint. It is NaN if ``flux`` is negative.
+* ``mag_err``: the uncertainty on ``mag``.
+* ``success``: ``true`` if the photometry for this pair worked. If it is ``false``, the photometry columns are NaN.
 * ``phase_correct``: whether this point was measured with the phase-corrected PSF (see ``photometry.phrosty.psf.phase_correct``). It is ``false`` if the setting is off, or if making that PSF failed.
 * ``kernel_sum``: the sum of SFFT's matching kernel, the science/template photometric ratio that the subtraction used.
 * ``star_ratio``: the median science/template flux ratio of the check stars. It should be close to ``kernel_sum``.
 * ``star_resid``: the median difference/template flux ratio of the check stars. It should be close to 0.
 * ``n_check_stars``: the number of stars the health check used.
-* ``zpt_header``: the zeropoint from the science image's header.
-* ``dzp_star``: the star-based correction to the header zeropoint, in magnitudes. ``zpt`` is ``zpt_header + dzp_star`` with ``photometry.phrosty.zeropoint.star_calibrate``, and ``zpt_header`` without.
+* ``zpt_header``: the zeropoint from the science image's header, at the object's position.
+* ``dzp_star``: the star-based correction to the header zeropoint, in magnitudes.
 * ``n_zp_stars``: the number of stars the zeropoint correction is based on.
 * ``zp_flag``: ``true`` if the correction is larger than ``photometry.phrosty.zeropoint.flag_mag``, if too few stars matched, or if the image couldn't be checked.
 
-The health check columns are NaN (and ``n_check_stars`` is 0) if ``photometry.phrosty.diagnostics.health_check`` is off. The zeropoint columns hold no correction (``dzp_star`` 0, ``zp_flag`` ``false``) if ``photometry.phrosty.zeropoint.star_check`` is off.
+The health check columns (``kernel_sum``, ``star_ratio``, ``star_resid``) are NaN, and ``n_check_stars`` is 0, if ``photometry.phrosty.diagnostics.health_check`` is off. The zeropoint columns hold no correction (``dzp_star`` 0, ``n_zp_stars`` 0, ``zp_flag`` ``false``) if ``photometry.phrosty.zeropoint.star_check`` is off.
 
 A note on running tests
 =======================
