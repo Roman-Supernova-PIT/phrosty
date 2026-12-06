@@ -4,12 +4,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>phrosty.pipeline &#8212; phrosty 0.1.dev1+g891ea16d9 documentation</title>
+    <title>phrosty.pipeline &#8212; phrosty 0.1.dev1+g109b100f4 documentation</title>
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=5ecbeea2" />
     <link rel="stylesheet" type="text/css" href="../../_static/basic.css?v=5a6b8c39" />
     <link rel="stylesheet" type="text/css" href="../../_static/alabaster.css?v=f3bc516d" />
     <link rel="stylesheet" type="text/css" href="../../_static/graphviz.css?v=4ae1632d" />
-    <script src="../../_static/documentation_options.js?v=dcfb9f95"></script>
+    <script src="../../_static/documentation_options.js?v=594bc02e"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <link rel="index" title="Index" href="../../genindex.html" />
@@ -111,7 +111,7 @@
 <span class="c1"># Imports INTERNAL</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">phrosty</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">phrosty.imagesubtraction</span><span class="w"> </span><span class="kn">import</span> <span class="n">interpolate_over_bad_pixels</span><span class="p">,</span> <span class="n">sky_subtract</span><span class="p">,</span> <span class="n">stampmaker</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">phrosty.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">band_aliases</span><span class="p">,</span> <span class="n">map_band</span><span class="p">,</span> <span class="n">managed_pool</span><span class="p">,</span> <span class="n">rss_report</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">phrosty.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">ImageLookupError</span><span class="p">,</span> <span class="n">band_aliases</span><span class="p">,</span> <span class="n">map_band</span><span class="p">,</span> <span class="n">managed_pool</span><span class="p">,</span> <span class="n">rss_report</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">sfft.SpaceSFFTFlow</span><span class="w"> </span><span class="kn">import</span> <span class="n">SpaceSFFT_Flow</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">snappl.dbclient</span><span class="w"> </span><span class="kn">import</span> <span class="n">SNPITDBClient</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">snappl.diaobject</span><span class="w"> </span><span class="kn">import</span> <span class="n">DiaObject</span>
@@ -305,10 +305,16 @@
         <span class="k">try</span><span class="p">:</span>
             <span class="n">wcs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">get_wcs</span><span class="p">()</span>
             <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">=</span> <span class="n">wcs</span><span class="o">.</span><span class="n">world_to_pixel</span><span class="p">(</span> <span class="n">ra</span><span class="p">,</span> <span class="n">dec</span> <span class="p">)</span>
+            <span class="c1"># SFFT wants PSFs centered on the center of a pixel, so evaluate</span>
+            <span class="c1"># the PSF at the center of the pixel that holds (ra, dec).</span>
+            <span class="n">x</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span> <span class="n">np</span><span class="o">.</span><span class="n">floor</span><span class="p">(</span> <span class="n">x</span> <span class="o">+</span> <span class="mf">0.5</span> <span class="p">)</span> <span class="p">)</span>
+            <span class="n">y</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span> <span class="n">np</span><span class="o">.</span><span class="n">floor</span><span class="p">(</span> <span class="n">y</span> <span class="o">+</span> <span class="mf">0.5</span> <span class="p">)</span> <span class="p">)</span>
 
             <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">psfobj</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="n">psftype</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.psf.type'</span> <span class="p">)</span>
-                <span class="n">psfparams</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.psf.params'</span> <span class="p">)</span>
+                <span class="c1"># Some PSF types (e.g. STPSF) need no parameters, so params is optional</span>
+                <span class="c1"># (missing, or present but empty, both mean no parameters).</span>
+                <span class="n">psfparams</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.psf.params'</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="p">{}</span> <span class="p">)</span> <span class="ow">or</span> <span class="p">{}</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">psfobj</span> <span class="o">=</span> <span class="n">PSF</span><span class="o">.</span><span class="n">get_psf_object</span><span class="p">(</span> <span class="n">psftype</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="n">y</span><span class="p">,</span>
                                                 <span class="n">band</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">band</span><span class="p">,</span>
                                                 <span class="n">observation_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">observation_id</span><span class="p">,</span>
@@ -453,6 +459,19 @@
                                       <span class="s1">'phrosty'</span> <span class="o">/</span> <span class="s1">'ltcv_dir'</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">ltcv_dir</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">parents</span><span class="o">=</span><span class="kc">True</span> <span class="p">)</span>
 
+        <span class="c1"># All of our failures.  (Set up before the CSV files are read, because</span>
+        <span class="c1">#   images that cannot be loaded are recorded in 'get_image'.)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">catchfailures</span> <span class="o">=</span> <span class="n">catchfailures</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">failures</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'get_image'</span><span class="p">:</span> <span class="p">[],</span>
+                         <span class="s1">'skysub'</span><span class="p">:</span> <span class="p">[],</span>
+                         <span class="s1">'get_psf'</span><span class="p">:</span> <span class="p">[],</span>
+                         <span class="s1">'align_and_preconvolve'</span><span class="p">:</span> <span class="p">[],</span>
+                         <span class="s1">'find_decorrelation'</span><span class="p">:</span> <span class="p">[],</span>
+                         <span class="s1">'subtract'</span><span class="p">:</span> <span class="p">[],</span>
+                         <span class="s1">'variance'</span><span class="p">:</span> <span class="p">[],</span>
+                         <span class="s1">'apply_decorrelation'</span><span class="p">:</span> <span class="p">[],</span>
+                         <span class="s1">'make_stamps'</span><span class="p">:</span> <span class="p">[]}</span>
+
         <span class="k">if</span> <span class="p">(</span> <span class="n">science_images</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span> <span class="n">science_csv</span> <span class="ow">is</span> <span class="kc">None</span> <span class="p">):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span> <span class="s2">"Pass exactly one of science_images or science_csv"</span> <span class="p">)</span>
         <span class="k">if</span> <span class="n">science_csv</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
@@ -472,17 +491,6 @@
             <span class="bp">self</span><span class="o">.</span><span class="n">template_images</span> <span class="o">=</span> <span class="p">[</span> <span class="n">PipelineImage</span><span class="p">(</span> <span class="n">i</span><span class="p">,</span> <span class="bp">self</span> <span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">template_images</span> <span class="p">]</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">template_images</span> <span class="o">=</span> <span class="p">[</span> <span class="n">PipelineImage</span><span class="p">(</span><span class="n">template_images</span><span class="p">,</span> <span class="bp">self</span><span class="p">)</span> <span class="p">]</span>
-
-        <span class="c1"># All of our failures.</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">catchfailures</span> <span class="o">=</span> <span class="n">catchfailures</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">failures</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'skysub'</span><span class="p">:</span> <span class="p">[],</span>
-                         <span class="s1">'get_psf'</span><span class="p">:</span> <span class="p">[],</span>
-                         <span class="s1">'align_and_preconvolve'</span><span class="p">:</span> <span class="p">[],</span>
-                         <span class="s1">'find_decorrelation'</span><span class="p">:</span> <span class="p">[],</span>
-                         <span class="s1">'subtract'</span><span class="p">:</span> <span class="p">[],</span>
-                         <span class="s1">'variance'</span><span class="p">:</span> <span class="p">[],</span>
-                         <span class="s1">'apply_decorrelation'</span><span class="p">:</span> <span class="p">[],</span>
-                         <span class="s1">'make_stamps'</span><span class="p">:</span> <span class="p">[]}</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">ltcv_prov_tag</span> <span class="o">=</span> <span class="n">ltcv_prov_tag</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">dbsave</span> <span class="o">=</span> <span class="n">dbsave</span>
@@ -533,6 +541,14 @@
 <span class="sd">        -------</span>
 <span class="sd">          snappl.image.Image</span>
 
+<span class="sd">        Raises</span>
+<span class="sd">        ------</span>
+<span class="sd">          ImageLookupError</span>
+<span class="sd">            If the image can be loaded neither with observation_id, sca</span>
+<span class="sd">            and band nor with the path alone.  The message names the</span>
+<span class="sd">            path and holds every underlying error; the error from the</span>
+<span class="sd">            lookup by path is chained as the cause.</span>
+
 <span class="sd">        """</span>
         <span class="n">aliases</span> <span class="o">=</span> <span class="n">band_aliases</span><span class="p">(</span> <span class="n">band</span> <span class="p">)</span>   <span class="c1"># the CSV's spelling comes first</span>
         <span class="n">img</span> <span class="o">=</span> <span class="kc">None</span>
@@ -544,17 +560,23 @@
                 <span class="n">img</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">imgcol</span><span class="o">.</span><span class="n">get_image</span><span class="p">(</span> <span class="n">path</span><span class="o">=</span><span class="n">path</span><span class="p">,</span> <span class="n">observation_id</span><span class="o">=</span><span class="n">observation_id</span><span class="p">,</span>
                                              <span class="n">sca</span><span class="o">=</span><span class="n">sca</span><span class="p">,</span> <span class="n">band</span><span class="o">=</span><span class="n">aliases</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="p">)</span>
             <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
-                <span class="n">errors</span><span class="o">.</span><span class="n">append</span><span class="p">(</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">aliases</span><span class="p">[</span><span class="n">i</span><span class="p">]</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span> <span class="p">)</span>
+                <span class="n">errors</span><span class="o">.</span><span class="n">append</span><span class="p">(</span> <span class="sa">f</span><span class="s2">"band=</span><span class="si">{</span><span class="n">aliases</span><span class="p">[</span><span class="n">i</span><span class="p">]</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span> <span class="p">)</span>
             <span class="n">i</span> <span class="o">+=</span> <span class="mi">1</span>
 
         <span class="k">if</span> <span class="n">img</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="c1"># Some collections (e.g. manual_rdm) never accept observation_id,</span>
+            <span class="c1">#   sca or band, so this is normal and not worth a warning.</span>
+            <span class="n">SNLogger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span> <span class="sa">f</span><span class="s1">'Could not find the image </span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s1"> using observation_id, sca, and band '</span>
+                            <span class="sa">f</span><span class="s1">'(</span><span class="si">{</span><span class="s2">"; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="w"> </span><span class="n">errors</span><span class="w"> </span><span class="p">)</span><span class="si">}</span><span class="s1">), so just using the path.'</span> <span class="p">)</span>
             <span class="k">try</span><span class="p">:</span>
-                <span class="n">SNLogger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span> <span class="s1">'Could not find the image using observation_id, sca, '</span>
-                                <span class="s1">'and/or band, so just using the path.'</span> <span class="p">)</span>
                 <span class="n">img</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">imgcol</span><span class="o">.</span><span class="n">get_image</span><span class="p">(</span> <span class="n">path</span><span class="o">=</span><span class="n">path</span> <span class="p">)</span>
-            <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
-                <span class="n">SNLogger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>  <span class="s1">'...also could not find the image with the path. Sorry. '</span>
-                                  <span class="sa">f</span><span class="s1">'The busted path is: </span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s1">'</span> <span class="p">)</span>
+                <span class="k">if</span> <span class="n">img</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span> <span class="s1">'the image collection returned None'</span> <span class="p">)</span>
+            <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+                <span class="n">errors</span><span class="o">.</span><span class="n">append</span><span class="p">(</span> <span class="sa">f</span><span class="s2">"path only: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span> <span class="p">)</span>
+                <span class="k">raise</span> <span class="n">ImageLookupError</span><span class="p">(</span> <span class="sa">f</span><span class="s1">'Could not load the image </span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s1"> (observation_id=</span><span class="si">{</span><span class="n">observation_id</span><span class="si">}</span><span class="s1">, '</span>
+                                        <span class="sa">f</span><span class="s1">'sca=</span><span class="si">{</span><span class="n">sca</span><span class="si">}</span><span class="s1">, band=</span><span class="si">{</span><span class="n">band</span><span class="si">}</span><span class="s1">) from the image collection. Errors: '</span>
+                                        <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="s2">"; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="w"> </span><span class="n">errors</span><span class="w"> </span><span class="p">)</span><span class="si">}</span><span class="s1">'</span> <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
 
         <span class="k">return</span> <span class="n">img</span>
 
@@ -576,9 +598,16 @@
 <span class="sd">        ValueError</span>
 <span class="sd">            If the first line of the csv file doesn't match</span>
 <span class="sd">            'path observation_id sca mjd band', a ValueError is raised.</span>
+<span class="sd">            Also raised if, with catchfailures, none of the images in</span>
+<span class="sd">            the band could be loaded.</span>
+<span class="sd">        ImageLookupError</span>
+<span class="sd">            If an image can't be loaded and catchfailures is False.</span>
+<span class="sd">            With catchfailures, the image is skipped and recorded in</span>
+<span class="sd">            self.failures['get_image'] instead.</span>
 <span class="sd">        """</span>
 
         <span class="n">imlist</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="n">nfailed</span> <span class="o">=</span> <span class="mi">0</span>
         <span class="k">with</span> <span class="nb">open</span><span class="p">(</span> <span class="n">csvfile</span> <span class="p">)</span> <span class="k">as</span> <span class="n">ifp</span><span class="p">:</span>
             <span class="n">hdrline</span> <span class="o">=</span> <span class="n">ifp</span><span class="o">.</span><span class="n">readline</span><span class="p">()</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span> <span class="sa">r</span><span class="s2">"^\s*path\s+observation_id\s+sca\s+mjd\s+band\s*$"</span><span class="p">,</span> <span class="n">hdrline</span> <span class="p">):</span>
@@ -595,11 +624,22 @@
                     <span class="c1">#     imageid = asUUID( path )</span>
                     <span class="c1"># except &lt;whatever the right exception is&gt;:</span>
                     <span class="c1">#     actual_path = path</span>
-                    <span class="n">imlist</span><span class="o">.</span><span class="n">append</span><span class="p">(</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_image</span><span class="p">(</span> <span class="n">path</span><span class="o">=</span><span class="n">path</span><span class="p">,</span>
-                                                    <span class="n">observation_id</span><span class="o">=</span><span class="n">observation_id</span><span class="p">,</span>
-                                                    <span class="n">sca</span><span class="o">=</span><span class="n">sca</span><span class="p">,</span>
-                                                    <span class="n">band</span><span class="o">=</span><span class="n">band</span>
-                                                    <span class="p">)</span> <span class="p">)</span>
+                    <span class="k">try</span><span class="p">:</span>
+                        <span class="n">imlist</span><span class="o">.</span><span class="n">append</span><span class="p">(</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_image</span><span class="p">(</span> <span class="n">path</span><span class="o">=</span><span class="n">path</span><span class="p">,</span>
+                                                        <span class="n">observation_id</span><span class="o">=</span><span class="n">observation_id</span><span class="p">,</span>
+                                                        <span class="n">sca</span><span class="o">=</span><span class="n">sca</span><span class="p">,</span>
+                                                        <span class="n">band</span><span class="o">=</span><span class="n">band</span>
+                                                        <span class="p">)</span> <span class="p">)</span>
+                    <span class="k">except</span> <span class="n">ImageLookupError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+                        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">catchfailures</span><span class="p">:</span>
+                            <span class="k">raise</span>
+                        <span class="n">SNLogger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span> <span class="sa">f</span><span class="s1">'Skipping an image that could not be loaded: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s1">'</span> <span class="p">)</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">failures</span><span class="p">[</span><span class="s1">'get_image'</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span> <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s1"> </span><span class="si">{</span><span class="n">band</span><span class="si">}</span><span class="s1"> </span><span class="si">{</span><span class="n">observation_id</span><span class="si">}</span><span class="s1"> </span><span class="si">{</span><span class="n">sca</span><span class="si">}</span><span class="s1">'</span> <span class="p">)</span>
+                        <span class="n">nfailed</span> <span class="o">+=</span> <span class="mi">1</span>
+
+        <span class="k">if</span> <span class="p">(</span> <span class="nb">len</span><span class="p">(</span> <span class="n">imlist</span> <span class="p">)</span> <span class="o">==</span> <span class="mi">0</span> <span class="p">)</span> <span class="ow">and</span> <span class="p">(</span> <span class="n">nfailed</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span> <span class="sa">f</span><span class="s2">"None of the </span><span class="si">{</span><span class="n">nfailed</span><span class="si">}</span><span class="s2"> images in </span><span class="si">{</span><span class="n">csvfile</span><span class="si">}</span><span class="s2"> for band </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">band</span><span class="si">}</span><span class="s2"> could be "</span>
+                              <span class="sa">f</span><span class="s2">"loaded: </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">failures</span><span class="p">[</span><span class="s1">'get_image'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span> <span class="p">)</span>
 
         <span class="k">return</span> <span class="n">imlist</span>
 
