@@ -172,9 +172,32 @@ def sky_subtract( img, temp_dir=None,
 
     # Build a mask of pixels that are in the non-linear regime
     mask = np.abs(sky_subtracted_data) > nonlinear_threshold
+    # Fix 2: the matching kernel is fitted by unweighted least squares on the masked pixels, so the brightest stars
+    # set the photometric ratio.  Their cores are DQ-flagged and interpolated over (interpolate_over_bad_pixels), and
+    # the > nonlinear_threshold pixels are masked with only mask_radius (5 px); after cross-convolution with a
+    # 25 x 25 PSF their corrupted wings still dominate the fit and differ between the two images.  Grow the
+    # non-linear mask to about PSF half-width + kernel half-width (satmask_radius, ~21 px) and also mask the
+    # DQ-interpolated pixels that fall inside detected sources (mask_dq_cores).
+    cfg = Config.get()
+    try:
+        satmask_radius = cfg.value( 'photometry.phrosty.sfft.satmask_radius', default=None )
+    except Exception:
+        satmask_radius = None
+    try:
+        mask_dq_cores = cfg.value( 'photometry.phrosty.sfft.mask_dq_cores', default=False )
+    except Exception:
+        mask_dq_cores = False
+    if satmask_radius is not None:
+        mask_radius = int( satmask_radius )
+    if mask_dq_cores:
+        _, bad_mask = interpolate_over_bad_pixels(img.data, origimg.flags)
+        bright = sky_subtracted_data > 20.0 * rms
+        mask = mask | ( bad_mask & bright )
     # Grow individual pixels by mask_radius
     mask_footprint = circular_footprint(radius=mask_radius)
     mask = convolve2d(mask, mask_footprint, fillvalue=0, mode="same") > 0
+    SNLogger.info( f"sky_subtract: {int(mask.sum())} pixels excluded from the kernel-fit mask "
+                   f"(mask radius {mask_radius}, dq cores {'on' if mask_dq_cores else 'off'})" )
 
     # Detect without the mask so that diffraction spikes from saturated
     # stars don't get separated from the core.
