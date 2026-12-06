@@ -23,7 +23,7 @@ import fitsio
 # Imports INTERNAL
 import phrosty
 from phrosty.imagesubtraction import interpolate_over_bad_pixels, sky_subtract, stampmaker
-from phrosty.utils import band_aliases, map_band, managed_pool, rss_report
+from phrosty.utils import ImageLookupError, band_aliases, map_band, managed_pool, rss_report
 from sfft.SpaceSFFTFlow import SpaceSFFT_Flow
 from snappl.dbclient import SNPITDBClient
 from snappl.diaobject import DiaObject
@@ -81,10 +81,6 @@ def sfft_kwargs_from_config():
                           f'itself (use photometry.phrosty.sfft.kerpolyorder for KerPolyOrder and '
                           f'--backend for BACKEND_4SUBTRACT).' )
     return dict( sfft_kwargs )
-
-
-class ImageLookupError( RuntimeError ):
-    """An image named in an input CSV file could not be loaded from the image collection."""
 
 
 class PipelineImage:

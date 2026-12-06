@@ -13,7 +13,8 @@ import pytest
 from snappl.config import Config
 from snappl.logger import SNLogger
 
-from phrosty.pipeline import ImageLookupError, Pipeline, PipelineImage
+from phrosty.pipeline import Pipeline, PipelineImage
+from phrosty.utils import ImageLookupError
 from phrosty.utils import map_band
 
 
