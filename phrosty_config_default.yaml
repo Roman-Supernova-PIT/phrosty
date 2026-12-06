@@ -26,8 +26,8 @@ photometry:
       satmask_radius: 5
       # Also remove DQ-flagged (interpolated) pixels inside detected sources from the kernel-fit mask.
       mask_dq_cores: false
-      # Record kernel sum and a star-based photometric ratio / residue check in the light curve.
-      health_check: true
+      # With mask_dq_cores, DQ-flagged pixels brighter than this many sky RMS count as bright-source cores.
+      mask_dq_cores_nsig: 20.0
 
     # Per-exposure zeropoint check against field stars (always recorded when star_check is true);
     # star_calibrate applies the star-based correction to the light-curve zpt.
@@ -36,6 +36,35 @@ photometry:
       star_calibrate: false
       # Flag an exposure whose star-based correction is larger than this (mag).
       flag_mag: 0.03
+      # Star photometry for the zeropoint check: stars closer than edge_border px to the edge, or with a
+      # DQ-flagged pixel within dq_halfwidth px, are left out.  Fluxes use an aperture of aperture_radius px
+      # with a sky_annulus [inner, outer] px, corrected to aperture_corr_radius px.
+      edge_border: 30
+      dq_halfwidth: 5
+      sky_annulus: [12, 20]
+      aperture_radius: 4
+      aperture_corr_radius: 8
+      # Matching stars between images: within match_radius_arcsec, over up to n_passes passes; two images
+      # are tied only with at least nmatch_min matched stars (fewer flags the image); flux ratios more than
+      # ratio_clip (in natural log) from the median are left out.
+      match_radius_arcsec: 0.25
+      n_passes: 3
+      nmatch_min: 8
+      ratio_clip: 0.15
+
+    # Subtraction health check: kernel sum and a star-based photometric ratio / residue check in the
+    # light curve.  Stars closer than edge_border px to the edge, without template coverage within
+    # coverage_halfwidth px, or with a DQ-flagged pixel within dq_halfwidth px in either image, are left out.
+    # Fluxes use an aperture of aperture_radius px with a sky_annulus [inner, outer] px; with no more than
+    # sky_npix_min sky pixels, the sky is taken as 0.
+    diagnostics:
+      health_check: true
+      edge_border: 40
+      coverage_halfwidth: 12
+      dq_halfwidth: 4
+      sky_annulus: [15, 25]
+      sky_npix_min: 20
+      aperture_radius: 5
 
     # How isolated, unsaturated field stars are picked, for the zeropoint check and the subtraction health check.
     star_selection:
@@ -49,6 +78,13 @@ photometry:
       nstars_min: 5
       # Most stars used, brightest first.
       nstars_max: 80
+      # Stars with another star closer than this (px) are left out.
+      isolation_radius: 15
+      # The background is estimated from the middle of the image, leaving out bkg_stats_border (a fraction)
+      # of each side and using every bkg_stats_step-th pixel, sigma-clipped at bkg_stats_sigma.
+      bkg_stats_border: 0.125
+      bkg_stats_step: 4
+      bkg_stats_sigma: 3.0
 
     # Keyword arguments for photutils' DAOStarFinder, which finds those stars.  The detection threshold is
     # star_selection.detect_threshold_nsig times the background standard deviation.

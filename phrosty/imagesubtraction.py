@@ -91,6 +91,7 @@ def sky_subtract( img, temp_dir=None,
                   footprint_radius=10,
                   mask_radius=5,
                   mask_dq_cores=False,
+                  mask_dq_cores_nsig=20.0,
                   **kwargs ):
     """Subtracts background using photutils.
 
@@ -117,6 +118,10 @@ def sky_subtract( img, temp_dir=None,
       mask_dq_cores: bool, default False
         If True, also remove the DQ-flagged (interpolated) pixels of
         bright sources from the kernel-fit mask.
+
+      mask_dq_cores_nsig: float, default 20.0
+        With mask_dq_cores, a DQ-flagged pixel counts as part of a bright
+        source if it is brighter than this many times the sky RMS.
 
     Returns
     -------
@@ -213,7 +218,7 @@ def sky_subtract( img, temp_dir=None,
     #   differ between the two images.  A mask_radius of about the PSF half-width plus the kernel half-width
     #   keeps those wings out of the fit; mask_dq_cores also removes the DQ-interpolated pixels of bright sources.
     if mask_dq_cores:
-        bright = sky_subtracted_data > 20.0 * rms
+        bright = sky_subtracted_data > mask_dq_cores_nsig * rms
         mask = mask | ( bad_flags( origimg.flags ) & bright )
     # Grow individual pixels by mask_radius
     mask_footprint = circular_footprint(radius=mask_radius)
