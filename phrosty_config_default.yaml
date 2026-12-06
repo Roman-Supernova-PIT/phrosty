@@ -21,11 +21,11 @@ photometry:
       # Empty means SFFT's own defaults.
       sfft_kwargs: {}
       # Radius (px) by which pixels above the non-linear threshold are grown before they are removed from the
-      # kernel-fit mask.  5 was the hard-coded value; ~21 (PSF stamp half-width + kernel half-width) keeps the
-      # corrupted wings of saturated stars out of SFFT's photometric-ratio fit.
-      satmask_radius: 5
+      # kernel-fit mask.  About the PSF stamp half-width plus the kernel half-width keeps the corrupted wings of
+      # saturated stars out of SFFT's photometric-ratio fit.  (phrosty used 5 before this was a setting.)
+      satmask_radius: 21
       # Also remove DQ-flagged (interpolated) pixels inside detected sources from the kernel-fit mask.
-      mask_dq_cores: false
+      mask_dq_cores: true
       # With mask_dq_cores, DQ-flagged pixels brighter than this many sky RMS count as bright-source cores.
       mask_dq_cores_nsig: 20.0
 
@@ -102,4 +102,4 @@ photometry:
       # Fit the difference image with the decorrelated PSF rendered at the object's sub-pixel position
       # (science stamp at that phase, cross-convolved with the template PSF, decorrelated) centered on the integer
       # pixel, instead of interpolating the native-sampled decorr_psf to the fractional position.
-      phase_correct: false
+      phase_correct: true

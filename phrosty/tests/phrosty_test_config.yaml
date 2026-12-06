@@ -20,8 +20,8 @@ photometry:
 
     sfft:
       kerpolyorder: 2
-      satmask_radius: 5
-      mask_dq_cores: false
+      satmask_radius: 21
+      mask_dq_cores: true
       mask_dq_cores_nsig: 20.0
 
     zeropoint:
@@ -69,7 +69,7 @@ photometry:
     psf:
       type: gaussian
       params: {'sigmax': 0.43, 'sigmay': 0.43}
-      phase_correct: false
+      phase_correct: true
 
   paths:
     spectra1d: /dev/null

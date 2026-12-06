@@ -522,6 +522,9 @@ Config file settings
 
 * ``photometry.phrosty.sfft.kerpolyorder`` is the polynomial order of the spatial variation of the matching kernel (SFFT's ``KerPolyOrder``).
 * ``photometry.phrosty.sfft.sfft_kwargs`` is a dictionary of extra keyword arguments passed on to SFFT's ``SpaceSFFT_Flow``, for example ``{GKerHW: 2}`` for a matching kernel half-width of 2 pixels. It is optional; if it is missing or empty, SFFT's own defaults are used. It may not set the arguments that ``phrosty`` sets itself: the images, headers, PSFs and sky RMS values, ``KerPolyOrder`` (use ``kerpolyorder`` above) and ``BACKEND_4SUBTRACT`` (use ``--backend``).
+* ``photometry.phrosty.sfft.satmask_radius`` is how far, in pixels, saturated (non-linear) pixels are grown before they are left out of the matching-kernel fit. The default is 21, about the PSF stamp half-width plus the kernel half-width. SFFT fits the kernel by least squares, so the brightest stars dominate it, and their saturated cores are flagged and interpolated over; after the cross-convolution with the PSF, the damage spreads into their wings and can bias the kernel. A smaller radius (``phrosty`` used 5 before this was a setting) leaves those wings in the fit.
+* ``photometry.phrosty.sfft.mask_dq_cores`` toggles also leaving the DQ-flagged (interpolated) pixels of bright sources out of the kernel fit. The default is ``true``.
+* ``photometry.phrosty.sfft.mask_dq_cores_nsig``: with ``mask_dq_cores``, a DQ-flagged pixel counts as part of a bright source if it is brighter than this many times the sky RMS. The default is 20.
 
 The other SFFT settings will be elaborated on at a later date. Sorry.
 
@@ -535,6 +538,55 @@ PSF settings:
   * ``ou24PSF``: All parameters are optional. ``sed``, ``config_file``, ``stamp_size``.
   * ``ou24PSF_photonshoot``: All parameters are optional. ``sed``, ``config_file``, ``stamp_size``.
   * ``STPSF``: All parameters are optional. ``sed``, ``stamp_size``.
+
+* ``photometry.phrosty.psf.phase_correct`` toggles phase-corrected PSF photometry. The default is ``true``. An object is rarely at the center of a pixel, and the Roman Space Telescope's pixels undersample its PSF, so shifting a PSF model made for the pixel center to the object's position biases the measured flux by an amount that depends on where in the pixel the object is. With ``phase_correct``, ``phrosty`` renders the science PSF at the object's sub-pixel position, cross-convolves it with the template PSF and applies the same decorrelation as to the difference image, and fits that model centered on the pixel holding the object. The photometry is then done on the full difference image instead of the stamp. With ``false``, ``phrosty`` fits the decorrelated PSF made for the pixel center, shifted to the object's position.
+
+Zeropoint settings:
+
+``phrosty`` can check each exposure's header zeropoint against field stars. It finds isolated, unsaturated, DQ-clean stars on every image (see the star selection settings below), measures their fluxes in an aperture with an aperture correction, and matches them on the sky to the stars of an image that is already calibrated. The first science image is the reference; an image that doesn't overlap it enough is tied through another image that is already calibrated. The ratio of a star's fluxes on two images, with their header zeropoints, gives the correction to the header zeropoint. The corrections are then shifted so that their median over the science images is 0, so the header zeropoints together still set the absolute scale.
+
+* ``photometry.phrosty.zeropoint.star_check`` toggles the check. The default is ``true``. The results go in the ``zpt_header``, ``dzp_star``, ``n_zp_stars`` and ``zp_flag`` columns of the light curve (see below).
+* ``photometry.phrosty.zeropoint.star_calibrate`` toggles using the corrected zeropoint for the light curve's ``zpt``. The default is ``false``, which uses the header zeropoint.
+* ``photometry.phrosty.zeropoint.flag_mag`` sets ``zp_flag`` for an exposure whose correction is larger than this, in magnitudes. The default is 0.03.
+* ``photometry.phrosty.zeropoint.edge_border``: stars closer than this many pixels to the image edge are left out. The default is 30.
+* ``photometry.phrosty.zeropoint.dq_halfwidth``: stars with a DQ-flagged pixel within this many pixels of their center (a square box) are left out. The default is 5.
+* ``photometry.phrosty.zeropoint.sky_annulus`` is the inner and outer radius, in pixels, of the sky annulus. The default is ``[12, 20]``.
+* ``photometry.phrosty.zeropoint.aperture_radius`` is the radius, in pixels, of the flux aperture. The default is 4.
+* ``photometry.phrosty.zeropoint.aperture_corr_radius`` is the radius, in pixels, of the larger aperture used for the aperture correction: the median ratio of the fluxes in the two apertures. The default is 8.
+* ``photometry.phrosty.zeropoint.match_radius_arcsec``: stars on two images match if they are closer than this on the sky, in arcseconds. The default is 0.25.
+* ``photometry.phrosty.zeropoint.n_passes`` is the most passes over the images when tying images through others. The default is 3.
+* ``photometry.phrosty.zeropoint.nmatch_min`` is the fewest matched stars needed to tie two images. An image with fewer gets ``zp_flag``. The default is 8.
+* ``photometry.phrosty.zeropoint.ratio_clip``: matched flux ratios whose natural log is further than this from that of the median are left out. The default is 0.15.
+
+If an image's stars can't be measured, that image gets no correction and gets ``zp_flag``, but it still goes on to subtraction and photometry. With ``--catchfailures`` the failure is recorded; without it, ``phrosty`` stops.
+
+Subtraction health check settings:
+
+After each subtraction, ``phrosty`` can check it against isolated, unsaturated stars. If the subtraction is good, the ratio of a star's science and template fluxes should equal the sum of the matching kernel, and the star should leave almost nothing in the difference image. The check uses SFFT's own cross-convolved science and template images and the difference image before decorrelation. Stars with DQ-flagged pixels near their center in either image are left out.
+
+* ``photometry.phrosty.diagnostics.health_check`` toggles the check. The default is ``true``. The results go in the ``kernel_sum``, ``star_ratio``, ``star_resid`` and ``n_check_stars`` columns of the light curve (see below). If the check fails, that science/template pair gets no photometry, like a failure in any other subtraction step; with ``--catchfailures`` the failure is recorded.
+* ``photometry.phrosty.diagnostics.edge_border``: stars closer than this many pixels to the image edge are left out. The default is 40.
+* ``photometry.phrosty.diagnostics.coverage_halfwidth``: stars without template coverage within this many pixels of their center (a square box) are left out. The default is 12.
+* ``photometry.phrosty.diagnostics.dq_halfwidth``: stars with a DQ-flagged pixel within this many pixels of their center (a square box), in either image, are left out. The default is 4.
+* ``photometry.phrosty.diagnostics.sky_annulus`` is the inner and outer radius, in pixels, of the sky annulus. The default is ``[15, 25]``.
+* ``photometry.phrosty.diagnostics.sky_npix_min``: with no more than this many sky pixels, the sky is taken as 0. The default is 20.
+* ``photometry.phrosty.diagnostics.aperture_radius`` is the radius, in pixels, of the flux aperture. The default is 5.
+
+Star selection settings:
+
+These choose the stars for both the zeropoint check and the subtraction health check.
+
+* ``photometry.phrosty.star_selection.detect_threshold_nsig`` is the detection threshold, in units of the background standard deviation. The default is 30.
+* ``photometry.phrosty.star_selection.saturation_max``: stars with a higher peak are left out, as they may be non-linear. The default is 500.
+* ``photometry.phrosty.star_selection.bright_enough``: a star is used only if its aperture flux is more than this many background standard deviations. The default is 50.
+* ``photometry.phrosty.star_selection.nstars_min`` is the fewest usable stars needed for a result. With fewer, an image gets no zeropoint correction, and the health check's ``star_ratio`` and ``star_resid`` are NaN. The default is 5.
+* ``photometry.phrosty.star_selection.nstars_max`` is the most stars used, brightest first. The default is 80.
+* ``photometry.phrosty.star_selection.isolation_radius``: stars with another star closer than this, in pixels, are left out. The default is 15.
+* ``photometry.phrosty.star_selection.bkg_stats_border``, ``bkg_stats_step`` and ``bkg_stats_sigma``: the background is estimated from the middle of the image, leaving out ``bkg_stats_border`` (a fraction) of each side and using every ``bkg_stats_step``-th pixel, sigma-clipped at ``bkg_stats_sigma``. The defaults are 0.125, 4 and 3.
+
+DAOStarFinder settings:
+
+* ``photometry.phrosty.daostarfinder`` is a dictionary of keyword arguments for photutils' `DAOStarFinder <https://photutils.readthedocs.io/en/stable/api/photutils.detection.DAOStarFinder.html>`__, which finds the stars. The defaults are ``fwhm: 2.0``, ``sharplo: 0.2``, ``sharphi: 1.0``, ``roundlo: -0.5``, ``roundhi: 0.5`` and ``exclude_border: true``. Don't set ``threshold`` here; it is ``star_selection.detect_threshold_nsig`` times the background standard deviation.
 
 Input lists for science and template images
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -583,6 +635,29 @@ The column headers in the output ``pq`` files are:
 * ``mag``
 * ``mag_err``
 * ``success``
+* ``phase_correct``
+* ``kernel_sum``
+* ``star_ratio``
+* ``star_resid``
+* ``n_check_stars``
+* ``zpt_header``
+* ``dzp_star``
+* ``n_zp_stars``
+* ``zp_flag``
+
+The last nine columns are:
+
+* ``phase_correct``: whether this point was measured with the phase-corrected PSF (see ``photometry.phrosty.psf.phase_correct``). It is ``false`` if the setting is off, or if making that PSF failed.
+* ``kernel_sum``: the sum of SFFT's matching kernel, the science/template photometric ratio that the subtraction used.
+* ``star_ratio``: the median science/template flux ratio of the check stars. It should be close to ``kernel_sum``.
+* ``star_resid``: the median difference/template flux ratio of the check stars. It should be close to 0.
+* ``n_check_stars``: the number of stars the health check used.
+* ``zpt_header``: the zeropoint from the science image's header.
+* ``dzp_star``: the star-based correction to the header zeropoint, in magnitudes. ``zpt`` is ``zpt_header + dzp_star`` with ``photometry.phrosty.zeropoint.star_calibrate``, and ``zpt_header`` without.
+* ``n_zp_stars``: the number of stars the zeropoint correction is based on.
+* ``zp_flag``: ``true`` if the correction is larger than ``photometry.phrosty.zeropoint.flag_mag``, if too few stars matched, or if the image couldn't be checked.
+
+The health check columns are NaN (and ``n_check_stars`` is 0) if ``photometry.phrosty.diagnostics.health_check`` is off. The zeropoint columns hold no correction (``dzp_star`` 0, ``zp_flag`` ``false``) if ``photometry.phrosty.zeropoint.star_check`` is off.
 
 A note on running tests
 =======================
