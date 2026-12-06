@@ -71,6 +71,7 @@ def sky_subtract( img, temp_dir=None,
                   nonlinear_threshold=1000,
                   footprint_radius=10,
                   mask_radius=5,
+                  mask_dq_cores=False,
                   **kwargs ):
     """Subtracts background using photutils.
 
@@ -82,6 +83,21 @@ def sky_subtract( img, temp_dir=None,
       temp_dir: Path, default None
         Already-existing directory where we can write a temporary file.
         Defaults to photometry.snappl.temp_dir from the config.
+
+      nonlinear_threshold: float, default 1000
+        Pixels brighter than this are treated as non-linear and removed
+        from the kernel-fit mask.
+
+      footprint_radius: int, default 10
+        Radius of the footprint used to grow the detection mask.
+
+      mask_radius: int, default 5
+        Radius by which the non-linear pixels are grown before they are
+        removed from the kernel-fit mask.
+
+      mask_dq_cores: bool, default False
+        If True, also remove the DQ-flagged (interpolated) pixels of
+        bright sources from the kernel-fit mask.
 
     Returns
     -------
@@ -172,23 +188,11 @@ def sky_subtract( img, temp_dir=None,
 
     # Build a mask of pixels that are in the non-linear regime
     mask = np.abs(sky_subtracted_data) > nonlinear_threshold
-    # Fix 2: the matching kernel is fitted by unweighted least squares on the masked pixels, so the brightest stars
-    # set the photometric ratio.  Their cores are DQ-flagged and interpolated over (interpolate_over_bad_pixels), and
-    # the > nonlinear_threshold pixels are masked with only mask_radius (5 px); after cross-convolution with a
-    # 25 x 25 PSF their corrupted wings still dominate the fit and differ between the two images.  Grow the
-    # non-linear mask to about PSF half-width + kernel half-width (satmask_radius, ~21 px) and also mask the
-    # DQ-interpolated pixels that fall inside detected sources (mask_dq_cores).
-    cfg = Config.get()
-    try:
-        satmask_radius = cfg.value( 'photometry.phrosty.sfft.satmask_radius', default=None )
-    except Exception:
-        satmask_radius = None
-    try:
-        mask_dq_cores = cfg.value( 'photometry.phrosty.sfft.mask_dq_cores', default=False )
-    except Exception:
-        mask_dq_cores = False
-    if satmask_radius is not None:
-        mask_radius = int( satmask_radius )
+    # The matching kernel is fit by unweighted least squares on the masked pixels, so the brightest stars
+    #   set the photometric ratio.  Their cores are DQ-flagged and interpolated over
+    #   (interpolate_over_bad_pixels), and their corrupted wings, spread by cross-convolution with the PSF,
+    #   differ between the two images.  A mask_radius of about the PSF half-width plus the kernel half-width
+    #   keeps those wings out of the fit; mask_dq_cores also removes the DQ-interpolated pixels of bright sources.
     if mask_dq_cores:
         _, bad_mask = interpolate_over_bad_pixels(img.data, origimg.flags)
         bright = sky_subtracted_data > 20.0 * rms

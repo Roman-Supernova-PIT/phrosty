@@ -15,15 +15,19 @@ import uuid
 
 # Imports ASTRO
 from astropy.coordinates import SkyCoord
+from astropy.stats import sigma_clipped_stats
 from astropy.table import Table
 import astropy.units as u
 from astropy.wcs.utils import skycoord_to_pixel
 import fitsio
+from photutils.aperture import CircularAnnulus, CircularAperture, aperture_photometry
+from photutils.detection import DAOStarFinder
+from roman_datamodels import dqflags
 
 # Imports INTERNAL
 import phrosty
 from phrosty.imagesubtraction import interpolate_over_bad_pixels, sky_subtract, stampmaker
-from phrosty.utils import ImageLookupError, band_aliases, cfg_value, map_band, managed_pool, rss_report
+from phrosty.utils import ImageLookupError, band_aliases, map_band, managed_pool, rss_report
 from sfft.SpaceSFFTFlow import SpaceSFFT_Flow
 from snappl.dbclient import SNPITDBClient
 from snappl.diaobject import DiaObject
@@ -38,7 +42,7 @@ from snappl.logger import SNLogger
 
 
 # Arguments of SpaceSFFT_Flow that phrosty sets itself.  They may not be
-# given in photometry.phrosty.sfft.sfft_kwargs.
+#  given in photometry.phrosty.sfft.sfft_kwargs.
 _SFFT_ARGS_SET_BY_PHROSTY = frozenset( [ 'hdr_target', 'hdr_object', 'target_skyrms', 'object_skyrms',
                                          'PixA_target', 'PixA_object', 'PixA_targetVar', 'PixA_objectVar',
                                          'PixA_target_DMASK', 'PixA_object_DMASK', 'PSF_target', 'PSF_object',
@@ -174,7 +178,10 @@ class PipelineImage:
             Output of phrosty.imagesubtraction.sky_subtract().
         """
         try:
-            return sky_subtract( self.image, temp_dir=self.temp_dir )
+            return sky_subtract( self.image, temp_dir=self.temp_dir,
+                                 mask_radius=self.config.value( 'photometry.phrosty.sfft.satmask_radius', default=5 ),
+                                 mask_dq_cores=self.config.value( 'photometry.phrosty.sfft.mask_dq_cores',
+                                                                  default=False ) )
         except Exception as ex:
             self.failure_location = 'skysub'
             SNLogger.exception( ex )
@@ -196,7 +203,19 @@ class PipelineImage:
         self.skyrms = info[2]
 
     def get_psf_object( self, x, y ):
-        """Return (and cache) the snappl PSF object for this image."""
+        """Get the snappl PSF object for this image, making it the first time.
+
+        Parameters
+        ----------
+          x, y: float
+            Pixel position passed to snappl.psf.PSF.get_psf_object()
+            when the object is made.  Ignored once the object exists.
+
+        Returns
+        -------
+          snappl.psf.PSF
+
+        """
         if self.psfobj is None:
             psftype = self.config.value( 'photometry.phrosty.psf.type' )
             # Some PSF types (e.g. STPSF) need no parameters, so params is optional
@@ -210,11 +229,29 @@ class PipelineImage:
         return self.psfobj
 
     def get_phase_stamp( self, x, y ):
-        """PSF stamp with the peak at the object's sub-pixel position (x - round(x), y - round(y)) from the
-        stamp centre, unit sum.  This is the science-side model of a point source at (x, y) on the pixel
-        grid, which, cross-convolved with the template PSF and decorrelated like decorr_psf, is the correct
-        photometry model.  Fitting it with the array centered on the integer pixel avoids interpolating the
-        undersampled PSF."""
+        """Get a PSF stamp for a point source at (x, y) on the pixel grid.
+
+        The stamp is centered on the pixel holding (x, y), and the PSF
+        peak is at the sub-pixel offset (x - x0, y - y0) from the stamp
+        center.  Cross-convolved with the template PSF and decorrelated
+        like decorr_psf, this is the photometry model for the object.
+        Fitting it centered on the integer pixel avoids interpolating
+        the undersampled PSF.
+
+        Parameters
+        ----------
+          x, y: float
+            Position of the object on this image, in pixels.
+
+        Returns
+        -------
+          stamp: np.array
+            The PSF stamp, normalized to sum to 1.
+
+          x0, y0: int
+            The pixel the stamp is centered on.
+
+        """
         x0 = int( np.floor( x + 0.5 ) )
         y0 = int( np.floor( y + 0.5 ) )
         stamp = self.get_psf_object( x, y ).get_stamp( x, y, x0=x0, y0=y0 )
@@ -379,9 +416,11 @@ class Pipeline:
                          'get_psf': [],
                          'align_and_preconvolve': [],
                          'find_decorrelation': [],
+                         'subtraction_health': [],
                          'subtract': [],
                          'variance': [],
                          'apply_decorrelation': [],
+                         'make_phase_psf': [],
                          'make_stamps': []}
 
         if ( science_images is None) == ( science_csv is None ):
@@ -709,217 +748,325 @@ class Pipeline:
 
         return sfftifier
 
-    def make_phase_psf( self, sfftifier, sci_image, templ_image ):
-        """Fix 1.  Build the decorrelated photometry PSF for a point source at the DiaObject's sub-pixel position:
-        science PSF rendered at that phase, cross-convolved with the resampled template PSF and filtered with the
-        decorrelation kernel, exactly the chain SFFT uses for PSF_Ctarget -> decorr_psf (which is rendered at phase 0).
-        Returns (decorrelated stamp, x, y, x0, y0) in the science pixel frame."""
+    def make_phase_psf( self, sfftifier, sci_image ):
+        """Make the decorrelated photometry PSF at the DiaObject's sub-pixel position.
+
+        The science PSF is rendered at the object's sub-pixel position,
+        cross-convolved with the resampled template PSF, and filtered
+        with the decorrelation kernel.  This is the same chain SFFT uses
+        to go from PSF_Ctarget to decorr_psf, except that decorr_psf is
+        rendered with no sub-pixel offset.
+
+        Parameters
+        ----------
+          sfftifier: SpaceSFFT_Flow
+            The SFFT object for this science/template pair, after
+            find_decorrelation() has run.
+
+          sci_image: phrosty.pipeline.PipelineImage
+            The science image.
+
+        Returns
+        -------
+          decorr_psf: np.array
+            The decorrelated PSF stamp.
+
+          x, y: float
+            Position of the DiaObject on the science image, in pixels.
+
+          x0, y0: int
+            The pixel the stamp is centered on.
+
+        """
         x, y = sci_image.image.get_wcs().world_to_pixel( self.diaobj.ra, self.diaobj.dec )
         x, y = float( x ), float( y )
         stamp, x0, y0 = sci_image.get_phase_stamp( x, y )
         op = sfftifier.op
-        stamp_i = op.ascontiguousarray( op.asarray( op.transpose_if_needed( stamp ) ), dtype=np.float64 )
-        pc = op.FFT_CONVOLVE( stamp_i, sfftifier.PSF_resamp_object, PAD_FILL_VALUE=0.0, NAN_FILL_VALUE=None,
-                              NORMALIZE_KERNEL=True, FORCE_OUTPUT_C_CONTIGUOUS=True, FFT_BACKEND="Cupy" )
-        decorr = op.asnumpy( sfftifier.apply_decorrelation( pc ) )
-        return decorr, x, y, x0, y0
+        stamp_sfft = op.ascontiguousarray( op.asarray( op.transpose_if_needed( stamp ) ), dtype=np.float64 )
+        conv_stamp = op.FFT_CONVOLVE( stamp_sfft, sfftifier.PSF_resamp_object, PAD_FILL_VALUE=0.0,
+                                      NAN_FILL_VALUE=None, NORMALIZE_KERNEL=True, FORCE_OUTPUT_C_CONTIGUOUS=True,
+                                      FFT_BACKEND="Cupy" )
+        decorr_psf = op.asnumpy( sfftifier.apply_decorrelation( conv_stamp ) )
+        return decorr_psf, x, y, x0, y0
 
     @staticmethod
     def _bad_flags( flags ):
-        from roman_datamodels import dqflags
+        """Find pixels whose DQ flags make them unusable for star photometry.
+
+        Every DQ flag counts as bad except WARM and LOW_QE.
+
+        Parameters
+        ----------
+          flags: np.array of int
+            The DQ flags array of an image.
+
+        Returns
+        -------
+          np.array of bool
+            True where the pixel is bad.
+
+        """
         badbits = 2 ** len( dqflags.pixel ) - 1 - dqflags.pixel.WARM - dqflags.pixel.LOW_QE
         return ( np.asarray( flags ) & badbits ) > 0
 
     def _zp_stars( self, pimg, nsig=30.0, peak_max=500.0 ):
-        """Isolated, DQ-clean, unsaturated stars of one image: (ra, dec, f) with f = r = 4 px aperture flux times the
-        image's own growth-curve correction median(ap8 / ap4) (annulus sky 12-20 px)."""
-        from astropy.stats import sigma_clipped_stats
-        from photutils.aperture import CircularAnnulus, CircularAperture, aperture_photometry
-        from photutils.detection import DAOStarFinder
+        """Find isolated, DQ-clean, unsaturated stars on one image and measure their fluxes.
+
+        Each flux is the sky-subtracted flux in a 4 px radius aperture
+        (sky from a 12-20 px annulus), times this image's aperture
+        correction: the median ratio of the 8 px to the 4 px aperture
+        flux of its stars.
+
+        Parameters
+        ----------
+          pimg: phrosty.pipeline.PipelineImage
+            The image.  It must already be sky subtracted.
+
+          nsig: float, default 30.0
+            Detection threshold, in units of the background standard
+            deviation.
+
+          peak_max: float, default 500.0
+            Stars with a higher peak are left out, as they may be
+            non-linear.
+
+        Returns
+        -------
+          np.array of shape (N, 3)
+            One row per star: ra and dec in degrees, and flux.  It has
+            no rows if fewer than 5 usable stars are found.
+
+        """
         data = np.asarray( pimg.skysub_img.data, float )
-        bad = self._bad_flags( pimg.image.flags )
-        n0, n1 = data.shape
-        _, med, sd = sigma_clipped_stats( data[n0//8:7*n0//8:4, n1//8:7*n1//8:4], sigma=3 )
-        tab = DAOStarFinder( fwhm=2.0, threshold=nsig * sd, sharplo=0.2, sharphi=1.0, roundlo=-0.5, roundhi=0.5,
-                             exclude_border=True )( np.nan_to_num( data - med ) )
-        if tab is None or len( tab ) == 0:
+        bad_pix = self._bad_flags( pimg.image.flags )
+        ny, nx = data.shape
+        _, bkg_median, bkg_std = sigma_clipped_stats( data[ny//8:7*ny//8:4, nx//8:7*nx//8:4], sigma=3 )
+        sources = DAOStarFinder( fwhm=2.0, threshold=nsig * bkg_std, sharplo=0.2, sharphi=1.0, roundlo=-0.5,
+                                 roundhi=0.5, exclude_border=True )( np.nan_to_num( data - bkg_median ) )
+        if sources is None or len( sources ) == 0:
             return np.zeros( ( 0, 3 ) )
-        xc, yc = ( 'x_centroid', 'y_centroid' ) if 'x_centroid' in tab.colnames else ( 'xcentroid', 'ycentroid' )
-        xy = np.c_[ tab[xc], tab[yc], tab['peak'] ]
+        xcol, ycol = ( ( 'x_centroid', 'y_centroid' ) if 'x_centroid' in sources.colnames
+                       else ( 'xcentroid', 'ycentroid' ) )
+        stars = np.c_[ sources[xcol], sources[ycol], sources['peak'] ]
         keep = []
-        for k, ( x, y, pk ) in enumerate( xy ):
-            xi, yi = int( round( x ) ), int( round( y ) )
-            if pk > peak_max or not ( 30 < xi < n1 - 30 and 30 < yi < n0 - 30 ):
+        for i, ( x, y, peak ) in enumerate( stars ):
+            ix, iy = int( round( x ) ), int( round( y ) )
+            if peak > peak_max or not ( 30 < ix < nx - 30 and 30 < iy < ny - 30 ):
                 continue
-            if ( np.hypot( xy[:, 0] - x, xy[:, 1] - y ) < 15 ).sum() > 1:
+            if ( np.hypot( stars[:, 0] - x, stars[:, 1] - y ) < 15 ).sum() > 1:
                 continue
-            if bad[ yi-5:yi+6, xi-5:xi+6 ].any():
+            if bad_pix[ iy-5:iy+6, ix-5:ix+6 ].any():
                 continue
-            keep.append( k )
+            keep.append( i )
         if not keep:
             return np.zeros( ( 0, 3 ) )
-        pos = xy[keep, :2]
-        ann = CircularAnnulus( pos, 12, 20 )
-        skyv = np.array( [ np.median( m.multiply( data )[ m.data > 0 ] ) for m in ann.to_mask( method="center" ) ] )
-        a4 = ( aperture_photometry( data, CircularAperture( pos, 4 ), method='exact' )['aperture_sum'].value
-               - skyv * np.pi * 16 )
-        a8 = ( aperture_photometry( data, CircularAperture( pos, 8 ), method='exact' )['aperture_sum'].value
-               - skyv * np.pi * 64 )
-        good = ( a4 > 50 * sd ) & ( a8 > 0 )
+        positions = stars[keep, :2]
+        annuli = CircularAnnulus( positions, 12, 20 )
+        sky = np.array( [ np.median( m.multiply( data )[ m.data > 0 ] ) for m in annuli.to_mask( method="center" ) ] )
+        flux_small = ( aperture_photometry( data, CircularAperture( positions, 4 ),
+                                         method='exact' )['aperture_sum'].value
+                       - sky * np.pi * 16 )
+        flux_large = ( aperture_photometry( data, CircularAperture( positions, 8 ),
+                                         method='exact' )['aperture_sum'].value
+                       - sky * np.pi * 64 )
+        good = ( flux_small > 50 * bkg_std ) & ( flux_large > 0 )
         if good.sum() < 5:
             return np.zeros( ( 0, 3 ) )
-        g = float( np.median( ( a8 / a4 )[good] ) )
-        ra, dec = pimg.image.get_wcs().pixel_to_world( pos[good, 0], pos[good, 1] )
-        return np.c_[ np.atleast_1d( ra ), np.atleast_1d( dec ), a4[good] * g ]
+        aperture_corr = float( np.median( ( flux_large / flux_small )[good] ) )
+        ra, dec = pimg.image.get_wcs().pixel_to_world( positions[good, 0], positions[good, 1] )
+        return np.c_[ np.atleast_1d( ra ), np.atleast_1d( dec ), flux_small[good] * aperture_corr ]
 
     def star_zeropoints( self ):
-        """Fix 3.  Per-exposure zeropoint check against field stars.  Every image's isolated, DQ-clean stars are matched
-        on the sky (0.25 arcsec) to a reference image (the first science image; images without enough overlap are
-        tied through any image already calibrated).  d_i = zp_ref + 2.5 log10( median f_i / f_ref ) - zp_i is the star-
-        implied correction to image i's header zeropoint; the gauge is the median d over the science images (so the
-        ensemble of headers sets the absolute scale).  |dzp| > zp.flag_mag is flagged; with zp.star_calibrate the
-        light curve uses header zp + dzp."""
-        imgs = [ i for i in self.science_images + self.template_images if i.failure_location is None ]
-        if len( imgs ) < 2:
+        """Check each image's header zeropoint against field stars.
+
+        The stars of every image (see _zp_stars) are matched on the sky,
+        within 0.25 arcsec, to those of an image that is already
+        calibrated.  The first science image is the reference; an image
+        that doesn't overlap it enough is tied through any other image
+        that is already calibrated.  For image i matched to image j,
+
+          dzp_i = dzp_j + zp_j + 2.5 log10( median( f_i / f_j ) ) - zp_i
+
+        is the star-based correction to image i's header zeropoint zp_i.
+        The corrections are then shifted so that their median over the
+        science images is 0, so the header zeropoints together set the
+        absolute scale.
+
+        Sets dzp_star, n_zp_stars, and zp_flag on every image that
+        hasn't failed.  zp_flag is True if |dzp_star| is more than
+        photometry.phrosty.zp.flag_mag, or if fewer than 8 stars were
+        matched.  With photometry.phrosty.zp.star_calibrate, the light
+        curve uses the header zeropoint plus dzp_star.
+
+        """
+        images = [ i for i in self.science_images + self.template_images if i.failure_location is None ]
+        if len( images ) < 2:
             return
-        cat = {}
-        for pimg in imgs:
+        stars = {}
+        for pimg in images:
+            name = pimg.image.name
             try:
-                cat[ id( pimg ) ] = self._zp_stars( pimg )
+                stars[ name ] = self._zp_stars( pimg )
             except Exception as ex:
-                SNLogger.warning( f"star_zeropoints: star list failed for {pimg.image.name}: {ex}" )
-                cat[ id( pimg ) ] = np.zeros( ( 0, 3 ) )
-        zph = { id( p ): float( p.image.get_zeropoint() ) for p in imgs }
-        d = { id( imgs[0] ): 0.0 }
-        nmatch = { id( imgs[0] ): len( cat[ id( imgs[0] ) ] ) }
-        tol = 0.25 / 3600.0
+                SNLogger.warning( f"star_zeropoints: star list failed for {name}: {ex}" )
+                stars[ name ] = np.zeros( ( 0, 3 ) )
+        zp_header = { pimg.image.name: float( pimg.image.get_zeropoint() ) for pimg in images }
+        ref_name = images[0].image.name
+        dzp = { ref_name: 0.0 }
+        n_matched = { ref_name: len( stars[ ref_name ] ) }
+        match_tol = 0.25 / 3600.0
         for _ in range( 3 ):
-            for p in imgs:
-                if id( p ) in d:
+            for pimg in images:
+                name = pimg.image.name
+                if name in dzp or len( stars[ name ] ) == 0:
                     continue
                 best = None
-                for q in imgs:
-                    if id( q ) not in d or len( cat[ id( q ) ] ) == 0 or len( cat[ id( p ) ] ) == 0:
+                for other in images:
+                    other_name = other.image.name
+                    if other_name not in dzp or len( stars[ other_name ] ) == 0:
                         continue
-                    A, B = cat[ id( p ) ], cat[ id( q ) ]
-                    cosd = np.cos( np.radians( np.median( B[:, 1] ) ) )
-                    rat = []
-                    for ra, dec, f in A:
-                        sep = np.hypot( ( B[:, 0] - ra ) * cosd, B[:, 1] - dec )
-                        k = int( np.argmin( sep ) )
-                        if sep[k] < tol and B[k, 2] > 0:
-                            rat.append( f / B[k, 2] )
-                    if len( rat ) >= 8 and ( best is None or len( rat ) > best[1] ):
-                        r = np.asarray( rat )
-                        r = r[ np.abs( np.log( r / np.median( r ) ) ) < 0.15 ]
-                        best = ( float( np.median( r ) ), len( r ), q )
+                    these_stars, other_stars = stars[ name ], stars[ other_name ]
+                    cos_dec = np.cos( np.radians( np.median( other_stars[:, 1] ) ) )
+                    ratios = []
+                    for ra, dec, flux in these_stars:
+                        sep = np.hypot( ( other_stars[:, 0] - ra ) * cos_dec, other_stars[:, 1] - dec )
+                        nearest = int( np.argmin( sep ) )
+                        if sep[nearest] < match_tol and other_stars[nearest, 2] > 0:
+                            ratios.append( flux / other_stars[nearest, 2] )
+                    if len( ratios ) >= 8 and ( best is None or len( ratios ) > best[1] ):
+                        ratios = np.asarray( ratios )
+                        ratios = ratios[ np.abs( np.log( ratios / np.median( ratios ) ) ) < 0.15 ]
+                        best = ( float( np.median( ratios ) ), len( ratios ), other_name )
                 if best is not None:
-                    ratio, n, q = best
-                    # magnitudes agree when -2.5log f_p + zp_p == -2.5log f_q + zp_q (true zps)
-                    d[ id( p ) ] = d[ id( q ) ] + zph[ id( q ) ] + 2.5 * np.log10( ratio ) - zph[ id( p ) ]
-                    nmatch[ id( p ) ] = n
-        sci = [ d[ id( p ) ] for p in self.science_images if id( p ) in d ]
-        gauge = float( np.median( sci ) ) if sci else 0.0
-        flagmag = float( cfg_value( 'photometry.phrosty.zp.flag_mag', 0.03 ) )
-        for p in imgs:
-            if id( p ) in d:
-                p.dzp_star = d[ id( p ) ] - gauge
-                p.n_zp_stars = nmatch.get( id( p ), 0 )
+                    flux_ratio, n_stars, other_name = best
+                    # Magnitudes agree when -2.5 log10( f_i ) + zp_i == -2.5 log10( f_j ) + zp_j,
+                    #   with the true zeropoints.
+                    dzp[ name ] = ( dzp[ other_name ] + zp_header[ other_name ]
+                                    + 2.5 * np.log10( flux_ratio ) - zp_header[ name ] )
+                    n_matched[ name ] = n_stars
+        sci_dzp = [ dzp[ pimg.image.name ] for pimg in self.science_images if pimg.image.name in dzp ]
+        median_sci_dzp = float( np.median( sci_dzp ) ) if sci_dzp else 0.0
+        flag_mag = float( self.config.value( 'photometry.phrosty.zp.flag_mag', default=0.03 ) )
+        for pimg in images:
+            name = pimg.image.name
+            if name in dzp:
+                pimg.dzp_star = dzp[ name ] - median_sci_dzp
+                pimg.n_zp_stars = n_matched.get( name, 0 )
             else:
-                p.dzp_star, p.n_zp_stars = 0.0, 0
-            p.zp_flag = bool( abs( p.dzp_star ) > flagmag or p.n_zp_stars < 8 )
-            SNLogger.info( f"star zeropoint: {p.image.name}: header {zph[ id( p ) ]:.4f}, "
-                           f"star correction {p.dzp_star:+.4f} mag "
-                           f"({p.n_zp_stars} stars){'  FLAG' if p.zp_flag else ''}" )
+                pimg.dzp_star, pimg.n_zp_stars = 0.0, 0
+            pimg.zp_flag = bool( abs( pimg.dzp_star ) > flag_mag or pimg.n_zp_stars < 8 )
+            SNLogger.info( f"star zeropoint: {name}: header {zp_header[ name ]:.4f}, "
+                           f"star correction {pimg.dzp_star:+.4f} mag "
+                           f"({pimg.n_zp_stars} stars){'  FLAG' if pimg.zp_flag else ''}" )
 
-    def subtraction_health( self, sfftifier, n_max=80, sci_image=None, templ_image=None ):
-        """Fix 2 health check.  Photometric ratio of the matching kernel vs. isolated unsaturated stars.
-        Works on SFFT's own arrays (all in the same internal frame): the cross-convolved science (PixA_Ctarget),
-        the cross-convolved resampled template (PixA_Cresamp_object) and the undecorrelated difference (PixA_DIFF).
-        Returns dict(kernel_sum, star_ratio, star_resid, n_check_stars): star_ratio is the median science/template
-        aperture ratio of the stars (what the kernel sum should be), star_resid the median diff/template ratio
-        (should be ~0)."""
-        from astropy.stats import sigma_clipped_stats
-        from photutils.aperture import CircularAnnulus, CircularAperture, aperture_photometry
-        from photutils.detection import DAOStarFinder
-        out = dict( kernel_sum=np.nan, star_ratio=np.nan, star_resid=np.nan, n_check_stars=0 )
-        try:
-            out['kernel_sum'] = float( np.sum( sfftifier.op.asnumpy( sfftifier.MATCH_KERNEL ) ) )
-        except Exception as ex:
-            SNLogger.warning( f"subtraction_health: no matching kernel ({ex})" )
-        try:
-            cs = np.nan_to_num( sfftifier.op.asnumpy( sfftifier.PixA_Ctarget ) )
-            ct = np.nan_to_num( sfftifier.op.asnumpy( sfftifier.PixA_Cresamp_object ) )
-            dd = np.nan_to_num( sfftifier.op.asnumpy( sfftifier.PixA_DIFF ) )
-            cov = sfftifier.op.asnumpy( sfftifier.PixA_resamp_object ) != 0
-            n0, n1 = cs.shape
-            _, med, sd = sigma_clipped_stats( cs[n0//8:7*n0//8:4, n1//8:7*n1//8:4], sigma=3 )
-            tab = DAOStarFinder( fwhm=2.5, threshold=30 * sd, sharplo=0.2, sharphi=1.0, roundlo=-0.5, roundhi=0.5,
-                                 exclude_border=True )( cs - med )
-            if tab is None or len( tab ) == 0:
-                return out
-            xc, yc = ( 'x_centroid', 'y_centroid' ) if 'x_centroid' in tab.colnames else ( 'xcentroid', 'ycentroid' )
-            tab = tab[ ( tab['peak'] < 300 )
-                       & ( tab[xc] > 40 ) & ( tab[xc] < n1 - 40 )
-                       & ( tab[yc] > 40 ) & ( tab[yc] < n0 - 40 ) ]
-            xy = np.c_[ tab[xc], tab[yc], tab['peak'] ]
-            xy = xy[ np.argsort( xy[:, 2] )[::-1] ]
-            # fix 4: DQ-aware selection.  Stars with flagged (interpolated) pixels in their core in EITHER image read a
-            # corrupted science/template ratio (seen on RT26adi same-detector pairs: star ratio 1.35-1.89 for a clean
-            # subtraction).  SFFT's internal arrays may be transposed relative to the images.
-            tst = sfftifier.op.asnumpy( sfftifier.op.transpose_if_needed( np.array( [ [ 0., 1. ], [ 0., 0. ] ] ) ) )
-            transposed = bool( tst[1, 0] == 1.0 )
-            sbad = tbad = twcs = None
-            if sci_image is not None and templ_image is not None:
-                try:
-                    sbad = self._bad_flags( sci_image.image.flags )
-                    tbad = self._bad_flags( templ_image.image.flags )
-                    swcs = sci_image.image.get_wcs()
-                    twcs = templ_image.image.get_wcs()
-                except Exception as ex:
-                    SNLogger.warning( f"subtraction_health: no DQ for star selection ({ex})" )
-                    sbad = None
-            ratios, resids = [], []
-            for sx, sy, pk in xy:
-                if len( ratios ) >= n_max:
-                    break
-                if ( np.hypot( xy[:, 0] - sx, xy[:, 1] - sy ) < 15 ).sum() > 1:
-                    continue
-                ix, iy = int( round( sx ) ), int( round( sy ) )
-                if not cov[ iy-12:iy+13, ix-12:ix+13 ].all():
-                    continue
-                if sbad is not None:
-                    px, py = ( sy, sx ) if transposed else ( sx, sy )      # science-image pixel of the star
-                    pxi, pyi = int( round( px ) ), int( round( py ) )
-                    if sbad[ max( pyi-4, 0 ):pyi+5, max( pxi-4, 0 ):pxi+5 ].any():
-                        continue
-                    ra, dec = swcs.pixel_to_world( px, py )
-                    tx, ty = twcs.world_to_pixel( ra, dec )
-                    txi, tyi = int( round( tx ) ), int( round( ty ) )
-                    if ( not ( 4 <= txi < tbad.shape[1] - 4 and 4 <= tyi < tbad.shape[0] - 4 )
-                         or tbad[ tyi-4:tyi+5, txi-4:txi+5 ].any() ):
-                        continue
+    def subtraction_health( self, sfftifier, sci_image, templ_image, n_max=80 ):
+        """Check the subtraction's photometric ratio against isolated, unsaturated stars.
 
-                def _ap( im ):
-                    ann = CircularAnnulus( ( sx, sy ), 15, 25 ).to_mask( method='center' ).multiply( im )
-                    v = ann[ ann != 0 ]
-                    sky = float( np.median( v ) ) if len( v ) > 20 else 0.0
-                    return float( aperture_photometry( im - sky, CircularAperture( ( sx, sy ), 5 ),
-                                                       method='exact' )['aperture_sum'][0] )
-                fs, ft, fd = _ap( cs ), _ap( ct ), _ap( dd )
-                if ft > 20 * sd:
-                    ratios.append( fs / ft )
-                    resids.append( fd / ft )
-            if ratios:
-                out['star_ratio'] = float( np.median( ratios ) )
-                out['star_resid'] = float( np.median( resids ) )
-                out['n_check_stars'] = len( ratios )
-        except Exception as ex:
-            SNLogger.warning( f"subtraction_health: star check failed ({ex})" )
-        SNLogger.info( f"subtraction health: kernel sum {out['kernel_sum']:.4f}, "
-                       f"stars science/template {out['star_ratio']:.4f}, "
-                       f"stars residue/template {out['star_resid']:+.4f} (n={out['n_check_stars']})" )
-        return out
+        Works on SFFT's own arrays, which share one internal frame: the
+        cross-convolved science image (PixA_Ctarget), the
+        cross-convolved resampled template (PixA_Cresamp_object), and
+        the difference before decorrelation (PixA_DIFF).  Stars with
+        DQ-flagged pixels near their core in either image are left out,
+        because their science/template ratio is corrupted.
+
+        Parameters
+        ----------
+          sfftifier: SpaceSFFT_Flow
+            The SFFT object for this science/template pair, after
+            find_decorrelation() has run.
+
+          sci_image: phrosty.pipeline.PipelineImage
+            The science image.
+
+          templ_image: phrosty.pipeline.PipelineImage
+            The template image.
+
+          n_max: int, default 80
+            Use at most this many stars, brightest first.
+
+        Returns
+        -------
+          results: dict
+            Keys and values are:
+            * 'kernel_sum': sum of the matching kernel
+            * 'star_ratio': median science/template aperture flux ratio
+              of the stars, which the kernel sum should match
+            * 'star_resid': median difference/template aperture flux
+              ratio of the stars, which should be about 0
+            * 'n_check_stars': number of stars used (int)
+
+            star_ratio and star_resid are NaN if no stars are used.
+
+        """
+        to_numpy = sfftifier.op.asnumpy
+        result = dict( kernel_sum=float( np.sum( to_numpy( sfftifier.MATCH_KERNEL ) ) ),
+                       star_ratio=np.nan, star_resid=np.nan, n_check_stars=0 )
+        conv_sci = np.nan_to_num( to_numpy( sfftifier.PixA_Ctarget ) )
+        conv_templ = np.nan_to_num( to_numpy( sfftifier.PixA_Cresamp_object ) )
+        diff = np.nan_to_num( to_numpy( sfftifier.PixA_DIFF ) )
+        templ_coverage = to_numpy( sfftifier.PixA_resamp_object ) != 0
+        ny, nx = conv_sci.shape
+        _, bkg_median, bkg_std = sigma_clipped_stats( conv_sci[ny//8:7*ny//8:4, nx//8:7*nx//8:4], sigma=3 )
+        sources = DAOStarFinder( fwhm=2.5, threshold=30 * bkg_std, sharplo=0.2, sharphi=1.0, roundlo=-0.5,
+                                 roundhi=0.5, exclude_border=True )( conv_sci - bkg_median )
+        if sources is None or len( sources ) == 0:
+            return result
+        xcol, ycol = ( ( 'x_centroid', 'y_centroid' ) if 'x_centroid' in sources.colnames
+                       else ( 'xcentroid', 'ycentroid' ) )
+        sources = sources[ ( sources['peak'] < 300 )
+                           & ( sources[xcol] > 40 ) & ( sources[xcol] < nx - 40 )
+                           & ( sources[ycol] > 40 ) & ( sources[ycol] < ny - 40 ) ]
+        stars = np.c_[ sources[xcol], sources[ycol], sources['peak'] ]
+        stars = stars[ np.argsort( stars[:, 2] )[::-1] ]
+
+        # SFFT's internal arrays may be transposed relative to the images.
+        probe = to_numpy( sfftifier.op.transpose_if_needed( np.array( [ [ 0., 1. ], [ 0., 0. ] ] ) ) )
+        transposed = bool( probe[1, 0] == 1.0 )
+        sci_bad = self._bad_flags( sci_image.image.flags )
+        templ_bad = self._bad_flags( templ_image.image.flags )
+        sci_wcs = sci_image.image.get_wcs()
+        templ_wcs = templ_image.image.get_wcs()
+
+        def aperture_flux( img, x, y ):
+            annulus = CircularAnnulus( ( x, y ), 15, 25 ).to_mask( method='center' ).multiply( img )
+            sky_pix = annulus[ annulus != 0 ]
+            sky = float( np.median( sky_pix ) ) if len( sky_pix ) > 20 else 0.0
+            return float( aperture_photometry( img - sky, CircularAperture( ( x, y ), 5 ),
+                                               method='exact' )['aperture_sum'][0] )
+
+        ratios, resids = [], []
+        for x, y, _peak in stars:
+            if len( ratios ) >= n_max:
+                break
+            if ( np.hypot( stars[:, 0] - x, stars[:, 1] - y ) < 15 ).sum() > 1:
+                continue
+            ix, iy = int( round( x ) ), int( round( y ) )
+            if not templ_coverage[ iy-12:iy+13, ix-12:ix+13 ].all():
+                continue
+            sci_x, sci_y = ( y, x ) if transposed else ( x, y )      # the star's pixel on the science image
+            sci_ix, sci_iy = int( round( sci_x ) ), int( round( sci_y ) )
+            if sci_bad[ max( sci_iy-4, 0 ):sci_iy+5, max( sci_ix-4, 0 ):sci_ix+5 ].any():
+                continue
+            ra, dec = sci_wcs.pixel_to_world( sci_x, sci_y )
+            templ_x, templ_y = templ_wcs.world_to_pixel( ra, dec )
+            templ_ix, templ_iy = int( round( templ_x ) ), int( round( templ_y ) )
+            if ( not ( 4 <= templ_ix < templ_bad.shape[1] - 4 and 4 <= templ_iy < templ_bad.shape[0] - 4 )
+                 or templ_bad[ templ_iy-4:templ_iy+5, templ_ix-4:templ_ix+5 ].any() ):
+                continue
+            flux_sci = aperture_flux( conv_sci, x, y )
+            flux_templ = aperture_flux( conv_templ, x, y )
+            flux_diff = aperture_flux( diff, x, y )
+            if flux_templ > 20 * bkg_std:
+                ratios.append( flux_sci / flux_templ )
+                resids.append( flux_diff / flux_templ )
+        if ratios:
+            result['star_ratio'] = float( np.median( ratios ) )
+            result['star_resid'] = float( np.median( resids ) )
+            result['n_check_stars'] = len( ratios )
+        SNLogger.info( f"subtraction health: kernel sum {result['kernel_sum']:.4f}, "
+                       f"stars science/template {result['star_ratio']:.4f}, "
+                       f"stars residue/template {result['star_resid']:+.4f} (n={result['n_check_stars']})" )
+        return result
 
     def phot_at_coords( self, img, psf, pxcoords=(50, 50), ap_r=3, fitcoords=None ):
         """Do photometry at forced set of pixel coordinates.
@@ -937,6 +1084,12 @@ class Pipeline:
 
           ap_r: float
             Radius of aperture.
+
+          fitcoords: tuple of (float, float), default None
+            If given, the PSF fit is centered here instead of at
+            pxcoords.  Used with photometry.phrosty.psf.phase_correct,
+            where the PSF already has the object's sub-pixel offset, so
+            the fit is centered on the integer pixel.
 
         Returns
         -------
@@ -957,7 +1110,7 @@ class Pipeline:
         init.rename_column( 'x_center', 'x_init' )
         init.rename_column( 'y_center', 'y_init' )
         if fitcoords is not None:
-            # fix 1: the PSF model already carries the sub-pixel phase; fit it centred on the integer pixel
+            # The PSF already has the object's sub-pixel offset, so center the fit on the integer pixel.
             init['x_init'] = [ float( fitcoords[0] ) ]
             init['y_init'] = [ float( fitcoords[1] ) ]
         final = img.psf_phot( init_params=init,
@@ -1046,12 +1199,12 @@ class Pipeline:
         results_dict['template_observation_id'] = str(templ_image.image.observation_id)
         results_dict['template_sca'] = templ_image.image.sca
         results_dict['success'] = False
-        diag = sci_image.subdiag.get( templ_image.image.name, {} )
-        results_dict['kernel_sum'] = diag.get( 'kernel_sum', np.nan )
-        results_dict['star_ratio'] = diag.get( 'star_ratio', np.nan )
-        results_dict['star_resid'] = diag.get( 'star_resid', np.nan )
-        results_dict['n_check_stars'] = diag.get( 'n_check_stars', 0 )
-        use_phase = ( cfg_value( 'photometry.phrosty.psf.phase_correct', False )
+        health = sci_image.subdiag.get( templ_image.image.name, {} )
+        results_dict['kernel_sum'] = health.get( 'kernel_sum', np.nan )
+        results_dict['star_ratio'] = health.get( 'star_ratio', np.nan )
+        results_dict['star_resid'] = health.get( 'star_resid', np.nan )
+        results_dict['n_check_stars'] = health.get( 'n_check_stars', 0 )
+        use_phase = ( self.config.value( 'photometry.phrosty.psf.phase_correct', default=False )
                       and templ_image.image.name in sci_image.decorr_psf_phase_path )
         results_dict['phase_correct'] = bool( use_phase )
 
@@ -1103,9 +1256,11 @@ class Pipeline:
             results_dict['dzp_star'] = sci_image.dzp_star
             results_dict['n_zp_stars'] = sci_image.n_zp_stars
             results_dict['zp_flag'] = sci_image.zp_flag
-            # optionally replace the header zeropoint by the star-based one
-            results_dict['zpt'] = results_dict['zpt_header'] + ( sci_image.dzp_star
-                                   if cfg_value( 'photometry.phrosty.zp.star_calibrate', False ) else 0.0 )
+            # Optionally correct the header zeropoint with the star-based one.
+            if self.config.value( 'photometry.phrosty.zp.star_calibrate', default=False ):
+                results_dict['zpt'] = results_dict['zpt_header'] + sci_image.dzp_star
+            else:
+                results_dict['zpt'] = results_dict['zpt_header']
             results_dict['success'] = True
             SNLogger.debug( "...make_phot_info_dict done." )
 
@@ -1546,7 +1701,7 @@ class Pipeline:
             SNLogger.info( "Running sky subtraction" )
             with nvtx.annotate( "skysub", color=0xff8888 ):
                 self.sky_sub_all_images()
-            if cfg_value( 'photometry.phrosty.zp.star_check', True ):
+            if self.config.value( 'photometry.phrosty.zp.star_check', default=True ):
                 SNLogger.info( "Checking per-exposure zeropoints against stars" )
                 try:
                     self.star_zeropoints()
@@ -1635,9 +1790,6 @@ class Pipeline:
                         with nvtx.annotate( "find_decor", color=0xcc44ff ):
                             try:
                                 sfftifier.find_decorrelation()
-                                if cfg_value( 'photometry.phrosty.sfft.health_check', True ):
-                                    sci_image.subdiag[ templ_image.image.name ] = self.subtraction_health(
-                                        sfftifier, sci_image=sci_image, templ_image=templ_image )
                             except Exception as e:
                                 i_failed_gpu = True
                                 SNLogger.debug(f'Failure in find_decorrelation! Reason: {e}')
@@ -1661,6 +1813,19 @@ class Pipeline:
                                     self.failures['variance'].append(fail_info)
                         if self.mem_trace:
                             SNLogger.info( f"Memory after find_decorrelation and variance: {rss_report()}" )
+
+                    if ( 'find_decorrelation' in steps and not i_failed_gpu
+                         and self.config.value( 'photometry.phrosty.sfft.health_check', default=True ) ):
+                        SNLogger.info( "...subtraction_health" )
+                        with nvtx.annotate( "subtraction_health", color=0x44ccff ):
+                            try:
+                                sci_image.subdiag[ templ_image.image.name ] = self.subtraction_health(
+                                    sfftifier, sci_image, templ_image )
+                            except Exception as e:
+                                i_failed_gpu = True
+                                SNLogger.debug( f'Failure in subtraction_health! Reason: {e}' )
+                                if self.catchfailures:
+                                    self.failures['subtraction_health'].append(fail_info)
 
                     if 'apply_decorrelation' in steps and not i_failed_gpu:
                         try:
@@ -1699,14 +1864,6 @@ class Pipeline:
                             sci_image.decorr_zptimg_path[ templ_image.image.name ] = decorr_zptimg_path
                             sci_image.decorr_diff_path[ templ_image.image.name ] = decorr_diff_path
 
-                            if cfg_value( 'photometry.phrosty.psf.phase_correct', False ):
-                                # decorrelated PSF rendered at the object's sub-pixel position
-                                SNLogger.info( "...phase-correct photometry PSF" )
-                                phase_psf, px, py, px0, py0 = self.make_phase_psf( sfftifier, sci_image, templ_image )
-                                phase_path = self.dia_out_dir / f"decorr_psf_phase_{mess}"
-                                self.write_fits_file( phase_psf, None, phase_path )
-                                sci_image.decorr_psf_phase_path[ templ_image.image.name ] = phase_path
-                                sci_image.phase_xy[ templ_image.image.name ] = ( px, py, px0, py0 )
 
                         except Exception as e:
                             i_failed_gpu = True
@@ -1715,6 +1872,24 @@ class Pipeline:
                                 self.failures['apply_decorrelation'].append(fail_info)
                         if self.mem_trace:
                             SNLogger.info( f"Memory after apply_decorrelation: {rss_report()}" )
+
+                    if ( 'apply_decorrelation' in steps and not i_failed_gpu
+                         and self.config.value( 'photometry.phrosty.psf.phase_correct', default=False ) ):
+                        # Decorrelated photometry PSF at the object's sub-pixel position.
+                        SNLogger.info( "...make_phase_psf" )
+                        with nvtx.annotate( "make_phase_psf", color=0xccccff ):
+                            try:
+                                mess = f"{sci_image.image.name}-{templ_image.image.name}"
+                                phase_psf, x, y, x0, y0 = self.make_phase_psf( sfftifier, sci_image )
+                                phase_psf_path = self.dia_out_dir / f"decorr_psf_phase_{mess}"
+                                self.write_fits_file( phase_psf, None, phase_psf_path )
+                                sci_image.decorr_psf_phase_path[ templ_image.image.name ] = phase_psf_path
+                                sci_image.phase_xy[ templ_image.image.name ] = ( x, y, x0, y0 )
+                            except Exception as e:
+                                i_failed_gpu = True
+                                SNLogger.debug( f'Failure in make_phase_psf! Reason: {e}' )
+                                if self.catchfailures:
+                                    self.failures['make_phase_psf'].append(fail_info)
 
                     if self.keep_intermediate and not i_failed_gpu:
                         # Each key is the file prefix addition.

@@ -20,16 +20,16 @@ photometry:
       # Extra keyword arguments for sfft's SpaceSFFT_Flow, e.g. {GKerHW: 2}.
       # Empty means SFFT's own defaults.
       sfft_kwargs: {}
-      # Fix 2: radius (px) by which pixels above the non-linear threshold are grown before they are removed from the
+      # Radius (px) by which pixels above the non-linear threshold are grown before they are removed from the
       # kernel-fit mask.  5 was the hard-coded value; ~21 (PSF stamp half-width + kernel half-width) keeps the
       # corrupted wings of saturated stars out of SFFT's photometric-ratio fit.
       satmask_radius: 5
-      # Fix 2: also remove DQ-flagged (interpolated) pixels inside detected sources from the kernel-fit mask.
+      # Also remove DQ-flagged (interpolated) pixels inside detected sources from the kernel-fit mask.
       mask_dq_cores: false
       # Record kernel sum and a star-based photometric ratio / residue check in the light curve.
       health_check: true
 
-    # Fix 3: per-exposure zeropoint check against field stars (always recorded when star_check is true);
+    # Per-exposure zeropoint check against field stars (always recorded when star_check is true);
     # star_calibrate applies the star-based correction to the light-curve zpt.
     zp:
       star_check: true
@@ -39,7 +39,7 @@ photometry:
     psf:
       type: gaussian
       params: {'sigmax': 0.43, 'sigmay': 0.43}
-      # Fix 1: fit the difference image with the decorrelated PSF rendered at the object's sub-pixel position
-      # (science stamp at that phase, cross-convolved with the template PSF, decorrelated) centred on the integer
+      # Fit the difference image with the decorrelated PSF rendered at the object's sub-pixel position
+      # (science stamp at that phase, cross-convolved with the template PSF, decorrelated) centered on the integer
       # pixel, instead of interpolating the native-sampled decorr_psf to the fractional position.
       phase_correct: false
