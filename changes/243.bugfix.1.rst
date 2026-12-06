@@ -1,0 +1,1 @@
+The science and template PSFs sent to SFFT are now evaluated and stamped at the center of the pixel that holds the object (``floor(x + 0.5)``, ``floor(y + 0.5)``), so the input PSFs are centered on their middle pixel instead of carrying a sub-pixel shift.

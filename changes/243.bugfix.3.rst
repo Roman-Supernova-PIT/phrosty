@@ -1,0 +1,1 @@
+``photometry.phrosty.psf.params`` is now optional: a config without it (or with it empty) passes no extra parameters to the PSF, instead of crashing in ``get_psf`` with ``ValueError: Can't find field photometry.phrosty.psf.params``.
