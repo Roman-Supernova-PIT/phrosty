@@ -1,0 +1,214 @@
+import numpy as np
+import pytest
+
+from astropy.wcs import WCS
+from snappl.wcs import AstropyWCS
+
+from phrosty.zeropoints import find_stars, star_zeropoints, zeropoint_stars
+
+# Width (sigma) of the Gaussian test stars, in pixels; this is a FWHM of 2 pixels.
+_SIGMA = 0.85
+_NPIX = 512
+
+
+def _wcs():
+    apwcs = WCS( naxis=2 )
+    apwcs.wcs.ctype = [ 'RA---TAN', 'DEC--TAN' ]
+    apwcs.wcs.crval = [ 10., 0. ]
+    apwcs.wcs.crpix = [ _NPIX / 2, _NPIX / 2 ]
+    apwcs.wcs.cdelt = [ -0.11 / 3600, 0.11 / 3600 ]
+    return AstropyWCS( apwcs )
+
+
+def _image( stars, seed=42 ):
+    """A noise image (sigma 1) with Gaussian stars, given as (x, y, peak amplitude)."""
+    rng = np.random.default_rng( seed )
+    data = rng.normal( 0., 1., ( _NPIX, _NPIX ) )
+    yy, xx = np.mgrid[ :_NPIX, :_NPIX ]
+    for x, y, amp in stars:
+        data += amp * np.exp( -( ( xx - x )**2 + ( yy - y )**2 ) / ( 2 * _SIGMA**2 ) )
+    return data
+
+
+def _grid( n, amp=300., start=60., step=40. ):
+    """n isolated stars on a grid, well away from the edges, with slightly different amplitudes."""
+    per_row = int( ( _NPIX - 2 * start ) // step ) + 1
+    return [ ( start + step * ( i % per_row ) + 0.3, start + step * ( i // per_row ) + 0.6, amp + i )
+             for i in range( n ) ]
+
+
+def _zp_kwargs( config ):
+    zp = config.value( 'photometry.phrosty.zeropoint' )
+    return { k: zp[k] for k in [ 'edge_border', 'dq_halfwidth', 'sky_annulus', 'aperture_radius',
+                                 'aperture_corr_radius' ] }
+
+
+@pytest.fixture
+def star_selection( config ):
+    return config.value( 'photometry.phrosty.star_selection' )
+
+
+@pytest.fixture
+def daostarfinder( config ):
+    return config.value( 'photometry.phrosty.daostarfinder' )
+
+
+def test_find_stars( star_selection, daostarfinder ):
+    stars = _grid( 20 )
+    found, bkg_median, bkg_std = find_stars( _image( stars ), star_selection, daostarfinder )
+
+    assert len( found ) == len( stars )
+    assert np.all( np.diff( found[:, 2] ) <= 0 )          # highest peak first
+    assert bkg_median == pytest.approx( 0., abs=0.05 )
+    assert bkg_std == pytest.approx( 1., abs=0.05 )
+    for x, y, _amp in stars:
+        dist = np.hypot( found[:, 0] - x, found[:, 1] - y )
+        assert dist.min() < 0.1
+
+
+def test_find_stars_no_stars( star_selection, daostarfinder ):
+    found, _, _ = find_stars( _image( [] ), star_selection, daostarfinder )
+    assert found.shape == ( 0, 3 )
+
+
+def test_zeropoint_stars_fluxes_and_positions( config, star_selection, daostarfinder ):
+    stars = _grid( 10 )
+    wcs = _wcs()
+    cat = zeropoint_stars( _image( stars ), np.zeros( ( _NPIX, _NPIX ), dtype=np.uint32 ), wcs,
+                           star_selection, daostarfinder, **_zp_kwargs( config ) )
+
+    assert cat.shape == ( 10, 3 )
+    for ra, dec, flux in cat:
+        x, y = wcs.world_to_pixel( ra, dec )
+        match = [ s for s in stars if np.hypot( s[0] - x, s[1] - y ) < 0.1 ]
+        assert len( match ) == 1
+        # The aperture-corrected flux should be the total flux of the Gaussian.
+        assert flux == pytest.approx( 2 * np.pi * _SIGMA**2 * match[0][2], rel=0.02 )
+
+
+def test_zeropoint_stars_leaves_out_bad_stars( config, star_selection, daostarfinder ):
+    good = _grid( 10 )
+    saturated = ( 300.3, 420.6, 800. )                 # peak above saturation_max
+    near_edge = ( 20.3, 300.6, 300. )                  # inside edge_border
+    pair = [ ( 140.3, 420.6, 300. ), ( 148.3, 420.6, 300. ) ]   # closer than isolation_radius
+    flagged = ( 420.3, 420.6, 300. )                   # DQ-flagged pixel at the center
+    flags = np.zeros( ( _NPIX, _NPIX ), dtype=np.uint32 )
+    flags[ 421, 420 ] = 1                              # DO_NOT_USE
+    data = _image( good + [ saturated, near_edge, flagged ] + pair )
+    wcs = _wcs()
+
+    cat = zeropoint_stars( data, flags, wcs, star_selection, daostarfinder, **_zp_kwargs( config ) )
+
+    assert len( cat ) == len( good )
+    for ra, dec, _flux in cat:
+        x, y = wcs.world_to_pixel( ra, dec )
+        assert min( np.hypot( s[0] - x, s[1] - y ) for s in good ) < 0.1
+
+
+def test_zeropoint_stars_nstars_min( config, star_selection, daostarfinder ):
+    nmin = star_selection['nstars_min']
+    flags = np.zeros( ( _NPIX, _NPIX ), dtype=np.uint32 )
+
+    too_few = zeropoint_stars( _image( _grid( nmin - 1 ) ), flags, _wcs(), star_selection, daostarfinder,
+                               **_zp_kwargs( config ) )
+    assert too_few.shape == ( 0, 3 )
+
+    enough = zeropoint_stars( _image( _grid( nmin ) ), flags, _wcs(), star_selection, daostarfinder,
+                              **_zp_kwargs( config ) )
+    assert enough.shape == ( nmin, 3 )
+
+
+def test_zeropoint_stars_nstars_max( config, star_selection, daostarfinder ):
+    # Amplitudes 30 apart, so the noise can't change which stars are brightest.
+    stars = [ ( x, y, 150. + 30. * i ) for i, ( x, y, _ ) in enumerate( _grid( 10 ) ) ]
+    star_selection = dict( star_selection, nstars_max=3, nstars_min=1 )
+    cat = zeropoint_stars( _image( stars ), np.zeros( ( _NPIX, _NPIX ), dtype=np.uint32 ), _wcs(),
+                           star_selection, daostarfinder, **_zp_kwargs( config ) )
+
+    # The three brightest stars are the last three in the grid.
+    expected = sorted( 2 * np.pi * _SIGMA**2 * s[2] for s in stars[-3:] )
+    assert sorted( cat[:, 2] ) == pytest.approx( expected, rel=0.02 )
+
+
+# ----------------------------------------------------------------------------------------------------
+# star_zeropoints works on star catalogs, so these tests make the catalogs directly.
+
+def _catalog( nstars, offset_mag, first=0, seed=7 ):
+    """Stars first ... first + nstars - 1 of one fixed star field, with fluxes brightened by offset_mag."""
+    rng = np.random.default_rng( seed )
+    ra = 10. + rng.uniform( -0.01, 0.01, 200 )
+    dec = rng.uniform( -0.01, 0.01, 200 )
+    flux = rng.uniform( 1000., 5000., 200 )
+    sl = slice( first, first + nstars )
+    return np.c_[ ra[sl], dec[sl], flux[sl] * 10**( 0.4 * offset_mag ) ]
+
+
+@pytest.fixture
+def zp_kwargs( config ):
+    zp = config.value( 'photometry.phrosty.zeropoint' )
+    return { k: zp[k] for k in [ 'match_radius_arcsec', 'n_passes', 'nmatch_min', 'ratio_clip', 'flag_mag' ] }
+
+
+def test_star_zeropoints_corrections( zp_kwargs ):
+    # Image B's stars look 0.02 mag brighter than A's and image C's 0.01 mag brighter, for the same
+    #   header zeropoint, so their header zeropoints are too faint by that much.
+    catalogs = { 'A': _catalog( 30, 0. ), 'B': _catalog( 30, 0.02 ), 'C': _catalog( 30, 0.01 ) }
+    corr = star_zeropoints( catalogs, { 'A': 25., 'B': 25., 'C': 25. }, ref_name='A', sci_names=[ 'A', 'B' ],
+                            **zp_kwargs )
+
+    # The corrections are shifted so that their median over the science images (A and B) is 0.
+    assert corr['A'][0] == pytest.approx( -0.01, abs=1e-6 )
+    assert corr['B'][0] == pytest.approx( 0.01, abs=1e-6 )
+    assert corr['C'][0] == pytest.approx( 0., abs=1e-6 )
+    assert [ corr[k][1] for k in 'ABC' ] == [ 30, 30, 30 ]
+    assert not any( corr[k][2] for k in 'ABC' )
+
+
+def test_star_zeropoints_header_zeropoints( zp_kwargs ):
+    # Same stars and fluxes, but B's header zeropoint is 0.1 mag higher, so B needs a -0.1 correction
+    #   relative to A.
+    catalogs = { 'A': _catalog( 30, 0. ), 'B': _catalog( 30, 0. ) }
+    corr = star_zeropoints( catalogs, { 'A': 25., 'B': 25.1 }, ref_name='A', sci_names=[ 'A' ], **zp_kwargs )
+
+    assert corr['A'][0] == pytest.approx( 0., abs=1e-6 )
+    assert corr['B'][0] == pytest.approx( -0.1, abs=1e-6 )
+    assert corr['B'][2]                                 # larger than flag_mag
+
+
+def test_star_zeropoints_tie_through_other_image( zp_kwargs ):
+    # C shares no stars with the reference A, only with B.  C comes before B, so it can only be tied
+    #   to A through B in a second pass.
+    catalogs = { 'A': _catalog( 20, 0. ), 'C': _catalog( 20, 0.02, first=20 ), 'B': _catalog( 40, 0.01 ) }
+    zp_header = { 'A': 25., 'B': 25., 'C': 25. }
+
+    corr = star_zeropoints( catalogs, zp_header, ref_name='A', sci_names=[ 'A' ], **zp_kwargs )
+    assert corr['B'][0] == pytest.approx( 0.01, abs=1e-6 )
+    assert corr['C'][0] == pytest.approx( 0.02, abs=1e-6 )
+    assert corr['C'][1] == 20
+
+    one_pass = dict( zp_kwargs, n_passes=1 )
+    corr = star_zeropoints( catalogs, zp_header, ref_name='A', sci_names=[ 'A' ], **one_pass )
+    assert corr['C'] == ( 0., 0, True )
+
+
+def test_star_zeropoints_no_stars_or_too_few_matches( zp_kwargs ):
+    nmatch_min = zp_kwargs['nmatch_min']
+    catalogs = { 'A': _catalog( 30, 0. ),
+                 'B': np.zeros( ( 0, 3 ) ),                             # its stars couldn't be measured
+                 'C': _catalog( nmatch_min - 1, 0. ) }                  # too few matches
+    corr = star_zeropoints( catalogs, { 'A': 25., 'C': 25. }, ref_name='A', sci_names=[ 'A', 'B' ],
+                            **zp_kwargs )
+
+    assert corr['B'] == ( 0., 0, True )
+    assert corr['C'] == ( 0., 0, True )
+    assert corr['A'][2] is False
+
+
+def test_star_zeropoints_ratio_clip( zp_kwargs ):
+    outlier = _catalog( 30, 0.01 )
+    outlier[0, 2] *= 2.                                 # one star twice as bright in B
+    catalogs = { 'A': _catalog( 30, 0. ), 'B': outlier }
+    corr = star_zeropoints( catalogs, { 'A': 25., 'B': 25. }, ref_name='A', sci_names=[ 'A' ], **zp_kwargs )
+
+    assert corr['B'][0] == pytest.approx( 0.01, abs=1e-6 )
+    assert corr['B'][1] == 29                           # the outlier is left out
