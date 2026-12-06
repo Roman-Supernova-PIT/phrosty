@@ -113,18 +113,16 @@ def zeropoint_stars( data, flags, wcs, star_selection, daostarfinder,
     bad_pix = bad_flags( flags )
     ny, nx = data.shape
     stars, _, bkg_std = find_stars( data, star_selection, daostarfinder )
-    isolation_radius = star_selection['isolation_radius']
-    keep = []
-    for i, ( x, y, peak ) in enumerate( stars ):
+
+    def usable( x, y, peak ):
+        """True if the star is unsaturated, away from the edge, isolated, and DQ-clean."""
         ix, iy = int( round( x ) ), int( round( y ) )
-        if ( peak > star_selection['saturation_max']
-             or not ( edge_border < ix < nx - edge_border and edge_border < iy < ny - edge_border ) ):
-            continue
-        if ( np.hypot( stars[:, 0] - x, stars[:, 1] - y ) < isolation_radius ).sum() > 1:
-            continue
-        if bad_pix[ iy-dq_halfwidth:iy+dq_halfwidth+1, ix-dq_halfwidth:ix+dq_halfwidth+1 ].any():
-            continue
-        keep.append( i )
+        return ( peak <= star_selection['saturation_max']
+                 and edge_border < ix < nx - edge_border and edge_border < iy < ny - edge_border
+                 and ( np.hypot( stars[:, 0] - x, stars[:, 1] - y ) < star_selection['isolation_radius'] ).sum() <= 1
+                 and not bad_pix[ iy-dq_halfwidth:iy+dq_halfwidth+1, ix-dq_halfwidth:ix+dq_halfwidth+1 ].any() )
+
+    keep = [ i for i, ( x, y, peak ) in enumerate( stars ) if usable( x, y, peak ) ]
     if not keep:
         return np.zeros( ( 0, 3 ) )
     positions = stars[keep, :2]
@@ -143,6 +141,19 @@ def zeropoint_stars( data, flags, wcs, star_selection, daostarfinder,
     aperture_corr = float( np.median( ( flux_large / flux_small )[good] ) )
     ra, dec = wcs.pixel_to_world( positions[good, 0], positions[good, 1] )
     return np.c_[ np.atleast_1d( ra ), np.atleast_1d( dec ), flux_small[good] * aperture_corr ]
+
+
+def _matched_flux_ratios( these_stars, other_stars, match_tol ):
+    """Flux ratios of the stars in these_stars to their nearest star in other_stars, where that is closer than
+    match_tol (degrees) and has a positive flux."""
+    cos_dec = np.cos( np.radians( np.median( other_stars[:, 1] ) ) )
+    ratios = []
+    for ra, dec, flux in these_stars:
+        sep = np.hypot( ( other_stars[:, 0] - ra ) * cos_dec, other_stars[:, 1] - dec )
+        nearest = int( np.argmin( sep ) )
+        if sep[nearest] < match_tol and other_stars[nearest, 2] > 0:
+            ratios.append( flux / other_stars[nearest, 2] )
+    return ratios
 
 
 def star_zeropoints( catalogs, zp_header, ref_name, sci_names,
@@ -207,20 +218,14 @@ def star_zeropoints( catalogs, zp_header, ref_name, sci_names,
     n_matched = { ref_name: len( catalogs.get( ref_name, [] ) ) }
     match_tol = match_radius_arcsec / 3600.0
     for _ in range( n_passes ):
-        for name, these_stars in catalogs.items():
-            if name in dzp or len( these_stars ) == 0:
-                continue
+        uncalibrated = [ name for name, stars in catalogs.items() if name not in dzp and len( stars ) > 0 ]
+        for name in uncalibrated:
+            these_stars = catalogs[ name ]
             best = None
-            for other_name, other_stars in catalogs.items():
-                if other_name not in dzp or len( other_stars ) == 0:
-                    continue
-                cos_dec = np.cos( np.radians( np.median( other_stars[:, 1] ) ) )
-                ratios = []
-                for ra, dec, flux in these_stars:
-                    sep = np.hypot( ( other_stars[:, 0] - ra ) * cos_dec, other_stars[:, 1] - dec )
-                    nearest = int( np.argmin( sep ) )
-                    if sep[nearest] < match_tol and other_stars[nearest, 2] > 0:
-                        ratios.append( flux / other_stars[nearest, 2] )
+            calibrated = [ other_name for other_name, stars in catalogs.items()
+                           if other_name in dzp and len( stars ) > 0 ]
+            for other_name in calibrated:
+                ratios = _matched_flux_ratios( these_stars, catalogs[ other_name ], match_tol )
                 if len( ratios ) >= nmatch_min and ( best is None or len( ratios ) > best[1] ):
                     ratios = np.asarray( ratios )
                     ratios = ratios[ np.abs( np.log( ratios / np.median( ratios ) ) ) < ratio_clip ]

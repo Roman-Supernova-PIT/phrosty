@@ -104,31 +104,35 @@ def subtraction_health( sfftifier, sci_flags, sci_wcs, templ_flags, templ_wcs, s
                                            method='exact' )['aperture_sum'][0] )
 
     cov, dq = coverage_halfwidth, dq_halfwidth
+
+    def usable( x, y ):
+        """True if the star is isolated, covered by the template, and DQ-clean in both images."""
+        if ( np.hypot( stars[:, 0] - x, stars[:, 1] - y ) < star_selection['isolation_radius'] ).sum() > 1:
+            return False
+        ix, iy = int( round( x ) ), int( round( y ) )
+        if not templ_coverage[ iy-cov:iy+cov+1, ix-cov:ix+cov+1 ].all():
+            return False
+        sci_x, sci_y = ( y, x ) if transposed else ( x, y )      # the star's pixel on the science image
+        sci_ix, sci_iy = int( round( sci_x ) ), int( round( sci_y ) )
+        if sci_bad[ max( sci_iy-dq, 0 ):sci_iy+dq+1, max( sci_ix-dq, 0 ):sci_ix+dq+1 ].any():
+            return False
+        ra, dec = sci_wcs.pixel_to_world( sci_x, sci_y )
+        templ_x, templ_y = templ_wcs.world_to_pixel( ra, dec )
+        templ_ix, templ_iy = int( round( templ_x ) ), int( round( templ_y ) )
+        return ( dq <= templ_ix < templ_bad.shape[1] - dq and dq <= templ_iy < templ_bad.shape[0] - dq
+                 and not templ_bad[ templ_iy-dq:templ_iy+dq+1, templ_ix-dq:templ_ix+dq+1 ].any() )
+
     ratios, resids = [], []
     for x, y, _peak in stars:
         if len( ratios ) >= star_selection['nstars_max']:
             break
-        if ( np.hypot( stars[:, 0] - x, stars[:, 1] - y ) < star_selection['isolation_radius'] ).sum() > 1:
-            continue
-        ix, iy = int( round( x ) ), int( round( y ) )
-        if not templ_coverage[ iy-cov:iy+cov+1, ix-cov:ix+cov+1 ].all():
-            continue
-        sci_x, sci_y = ( y, x ) if transposed else ( x, y )      # the star's pixel on the science image
-        sci_ix, sci_iy = int( round( sci_x ) ), int( round( sci_y ) )
-        if sci_bad[ max( sci_iy-dq, 0 ):sci_iy+dq+1, max( sci_ix-dq, 0 ):sci_ix+dq+1 ].any():
-            continue
-        ra, dec = sci_wcs.pixel_to_world( sci_x, sci_y )
-        templ_x, templ_y = templ_wcs.world_to_pixel( ra, dec )
-        templ_ix, templ_iy = int( round( templ_x ) ), int( round( templ_y ) )
-        if ( not ( dq <= templ_ix < templ_bad.shape[1] - dq and dq <= templ_iy < templ_bad.shape[0] - dq )
-             or templ_bad[ templ_iy-dq:templ_iy+dq+1, templ_ix-dq:templ_ix+dq+1 ].any() ):
-            continue
-        flux_sci = aperture_flux( conv_sci, x, y )
-        flux_templ = aperture_flux( conv_templ, x, y )
-        flux_diff = aperture_flux( diff, x, y )
-        if flux_templ > star_selection['bright_enough'] * bkg_std:
-            ratios.append( flux_sci / flux_templ )
-            resids.append( flux_diff / flux_templ )
+        if usable( x, y ):
+            flux_sci = aperture_flux( conv_sci, x, y )
+            flux_templ = aperture_flux( conv_templ, x, y )
+            flux_diff = aperture_flux( diff, x, y )
+            if flux_templ > star_selection['bright_enough'] * bkg_std:
+                ratios.append( flux_sci / flux_templ )
+                resids.append( flux_diff / flux_templ )
     result['n_check_stars'] = len( ratios )
     if len( ratios ) >= star_selection['nstars_min']:
         result['star_ratio'] = float( np.median( ratios ) )
