@@ -23,7 +23,7 @@ import fitsio
 # Imports INTERNAL
 import phrosty
 from phrosty.imagesubtraction import interpolate_over_bad_pixels, sky_subtract, stampmaker
-from phrosty.utils import band_aliases, map_band, managed_pool, rss_report
+from phrosty.utils import ImageLookupError, band_aliases, map_band, managed_pool, rss_report
 from sfft.SpaceSFFTFlow import SpaceSFFT_Flow
 from snappl.dbclient import SNPITDBClient
 from snappl.diaobject import DiaObject
@@ -236,19 +236,23 @@ class PipelineImage:
         try:
             wcs = self.image.get_wcs()
             x, y = wcs.world_to_pixel( ra, dec )
+            # SFFT wants PSFs centered on the center of a pixel, so evaluate
+            # the PSF at the center of the pixel that holds (ra, dec).
+            x = float( np.floor( x + 0.5 ) )
+            y = float( np.floor( y + 0.5 ) )
 
-            self.get_psf_object( x, y )
+            if self.psfobj is None:
+                psftype = self.config.value( 'photometry.phrosty.psf.type' )
+                # Some PSF types (e.g. STPSF) need no parameters, so params is optional
+                # (missing, or present but empty, both mean no parameters).
+                psfparams = self.config.value( 'photometry.phrosty.psf.params', default={} ) or {}
+                self.psfobj = PSF.get_psf_object( psftype, x=x, y=y,
+                                                band=self.image.band,
+                                                observation_id=self.image.observation_id,
+                                                sca=self.image.sca,
+                                                **psfparams )
 
-            # Render the PSF centred on the stamp: evaluate it at the nearest pixel centre, so the stamp
-            # has no sub-pixel offset.  get_stamp( x, y ) draws the PSF shifted by (x - round(x),
-            # y - round(y)) (up to 0.5 px).  These stamps are SFFT's cross-convolution kernels, so an
-            # offset shifts the convolved science and template against each other, and it is carried
-            # into the decorrelated photometry PSF, which make_phot_info_dict then places with its array
-            # centre on the object: the fit is off-centre by up to ~0.8 px.  The PSF shape changes
-            # negligibly over half a pixel.
-            xc = float( np.floor( x + 0.5 ) )
-            yc = float( np.floor( y + 0.5 ) )
-            stamp = self.psfobj.get_stamp( xc, yc )
+            stamp = self.psfobj.get_stamp( x, y )
             if self.keep_intermediate:
                 outfile = self.save_dir / f"psf_{self.image.name}.fits"
                 fitsio.write( outfile, stamp, clobber=True )
@@ -376,6 +380,19 @@ class Pipeline:
                                       'phrosty' / 'ltcv_dir'
         self.ltcv_dir.mkdir( exist_ok=True, parents=True )
 
+        # All of our failures.  (Set up before the CSV files are read, because
+        #   images that cannot be loaded are recorded in 'get_image'.)
+        self.catchfailures = catchfailures
+        self.failures = {'get_image': [],
+                         'skysub': [],
+                         'get_psf': [],
+                         'align_and_preconvolve': [],
+                         'find_decorrelation': [],
+                         'subtract': [],
+                         'variance': [],
+                         'apply_decorrelation': [],
+                         'make_stamps': []}
+
         if ( science_images is None) == ( science_csv is None ):
             raise ValueError( "Pass exactly one of science_images or science_csv" )
         if science_csv is not None:
@@ -395,17 +412,6 @@ class Pipeline:
             self.template_images = [ PipelineImage( i, self ) for i in template_images ]
         else:
             self.template_images = [ PipelineImage(template_images, self) ]
-
-        # All of our failures.
-        self.catchfailures = catchfailures
-        self.failures = {'skysub': [],
-                         'get_psf': [],
-                         'align_and_preconvolve': [],
-                         'find_decorrelation': [],
-                         'subtract': [],
-                         'variance': [],
-                         'apply_decorrelation': [],
-                         'make_stamps': []}
 
         self.ltcv_prov_tag = ltcv_prov_tag
         self.dbsave = dbsave
@@ -456,6 +462,14 @@ class Pipeline:
         -------
           snappl.image.Image
 
+        Raises
+        ------
+          ImageLookupError
+            If the image can be loaded neither with observation_id, sca
+            and band nor with the path alone.  The message names the
+            path and holds every underlying error; the error from the
+            lookup by path is chained as the cause.
+
         """
         aliases = band_aliases( band )   # the CSV's spelling comes first
         img = None
@@ -467,17 +481,23 @@ class Pipeline:
                 img = self.imgcol.get_image( path=path, observation_id=observation_id,
                                              sca=sca, band=aliases[i] )
             except Exception as e:
-                errors.append( f"{aliases[i]}: {e}" )
+                errors.append( f"band={aliases[i]}: {e}" )
             i += 1
 
         if img is None:
+            # Some collections (e.g. manual_rdm) never accept observation_id,
+            #   sca or band, so this is normal and not worth a warning.
+            SNLogger.debug( f'Could not find the image {path} using observation_id, sca, and band '
+                            f'({"; ".join( errors )}), so just using the path.' )
             try:
-                SNLogger.warning( 'Could not find the image using observation_id, sca, '
-                                'and/or band, so just using the path.' )
                 img = self.imgcol.get_image( path=path )
-            except Exception:
-                SNLogger.warning(  '...also could not find the image with the path. Sorry. '
-                                  f'The busted path is: {path}' )
+                if img is None:
+                    raise ValueError( 'the image collection returned None' )
+            except Exception as e:
+                errors.append( f"path only: {e}" )
+                raise ImageLookupError( f'Could not load the image {path} (observation_id={observation_id}, '
+                                        f'sca={sca}, band={band}) from the image collection. Errors: '
+                                        f'{"; ".join( errors )}' ) from e
 
         return img
 
@@ -499,9 +519,16 @@ class Pipeline:
         ValueError
             If the first line of the csv file doesn't match
             'path observation_id sca mjd band', a ValueError is raised.
+            Also raised if, with catchfailures, none of the images in
+            the band could be loaded.
+        ImageLookupError
+            If an image can't be loaded and catchfailures is False.
+            With catchfailures, the image is skipped and recorded in
+            self.failures['get_image'] instead.
         """
 
         imlist = []
+        nfailed = 0
         with open( csvfile ) as ifp:
             hdrline = ifp.readline()
             if not re.search( r"^\s*path\s+observation_id\s+sca\s+mjd\s+band\s*$", hdrline ):
@@ -518,11 +545,22 @@ class Pipeline:
                     #     imageid = asUUID( path )
                     # except <whatever the right exception is>:
                     #     actual_path = path
-                    imlist.append( self._get_image( path=path,
-                                                    observation_id=observation_id,
-                                                    sca=sca,
-                                                    band=band
-                                                    ) )
+                    try:
+                        imlist.append( self._get_image( path=path,
+                                                        observation_id=observation_id,
+                                                        sca=sca,
+                                                        band=band
+                                                        ) )
+                    except ImageLookupError as e:
+                        if not self.catchfailures:
+                            raise
+                        SNLogger.error( f'Skipping an image that could not be loaded: {e}' )
+                        self.failures['get_image'].append( f'{path} {band} {observation_id} {sca}' )
+                        nfailed += 1
+
+        if ( len( imlist ) == 0 ) and ( nfailed > 0 ):
+            raise ValueError( f"None of the {nfailed} images in {csvfile} for band {self.band} could be "
+                              f"loaded: {self.failures['get_image']}" )
 
         return imlist
 

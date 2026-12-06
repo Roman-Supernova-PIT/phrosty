@@ -1,4 +1,4 @@
-__all__ = [ 'band_aliases', 'map_band', 'managed_pool', 'rss_report' ]
+__all__ = [ 'ImageLookupError', 'band_aliases', 'map_band', 'managed_pool', 'rss_report' ]
 
 import contextlib
 import gc
@@ -10,6 +10,11 @@ import sys
 import nvtx
 
 from snappl.logger import SNLogger
+
+
+class ImageLookupError( RuntimeError ):
+    """An image named in an input CSV file could not be loaded from the image collection."""
+
 
 _band_dict = {
                 "F062": "F062",
