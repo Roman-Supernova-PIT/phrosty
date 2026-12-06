@@ -1,4 +1,4 @@
-__all__ = [ 'sky_subtract', 'stampmaker' ]
+__all__ = [ 'bad_flags', 'sky_subtract', 'stampmaker' ]
 
 # IMPORTS Standard:
 from astropy.io import fits
@@ -20,6 +20,26 @@ from sfft.utils.StampGenerator import Stamp_Generator
 from snappl.config import Config
 import snappl.image
 from snappl.logger import SNLogger
+
+
+def bad_flags( flags ):
+    """Find pixels whose DQ flags mark them as bad.
+
+    Every DQ flag counts as bad except WARM and LOW_QE.
+
+    Parameters
+    ----------
+      flags: np.array of int
+        The DQ flags array of an image.
+
+    Returns
+    -------
+      np.array of bool
+        True where the pixel is bad.
+
+    """
+    badbits = 2 ** len( dqflags.pixel ) - 1 - dqflags.pixel.WARM - dqflags.pixel.LOW_QE
+    return ( np.asarray( flags ) & badbits ) > 0
 
 
 def interpolate_over_bad_pixels(data, dataflags):
@@ -51,8 +71,7 @@ def interpolate_over_bad_pixels(data, dataflags):
     (e.g., using neighboring pixel values), depending on the implementation.
     """
     # Create a mask of bad pixels based on the flags
-    bad_pixel_flags = 2 ** len(dqflags.pixel) - 1 - dqflags.pixel.WARM - dqflags.pixel.LOW_QE
-    bad_mask = np.isnan(data) | (dataflags & bad_pixel_flags > 0)
+    bad_mask = np.isnan(data) | bad_flags(dataflags)
     good_pixels = ~bad_mask
 
     interpolated_data = data.copy()
@@ -194,9 +213,8 @@ def sky_subtract( img, temp_dir=None,
     #   differ between the two images.  A mask_radius of about the PSF half-width plus the kernel half-width
     #   keeps those wings out of the fit; mask_dq_cores also removes the DQ-interpolated pixels of bright sources.
     if mask_dq_cores:
-        _, bad_mask = interpolate_over_bad_pixels(img.data, origimg.flags)
         bright = sky_subtracted_data > 20.0 * rms
-        mask = mask | ( bad_mask & bright )
+        mask = mask | ( bad_flags( origimg.flags ) & bright )
     # Grow individual pixels by mask_radius
     mask_footprint = circular_footprint(radius=mask_radius)
     mask = convolve2d(mask, mask_footprint, fillvalue=0, mode="same") > 0

@@ -31,10 +31,34 @@ photometry:
 
     # Per-exposure zeropoint check against field stars (always recorded when star_check is true);
     # star_calibrate applies the star-based correction to the light-curve zpt.
-    zp:
+    zeropoint:
       star_check: true
       star_calibrate: false
+      # Flag an exposure whose star-based correction is larger than this (mag).
       flag_mag: 0.03
+
+    # How isolated, unsaturated field stars are picked, for the zeropoint check and the subtraction health check.
+    star_selection:
+      # Detection threshold, in units of the background standard deviation.
+      detect_threshold_nsig: 30.0
+      # Stars with a higher peak are left out, as they may be non-linear.
+      saturation_max: 500.0
+      # A star is used only if its aperture flux is more than this many background standard deviations.
+      bright_enough: 50.0
+      # Fewest usable stars needed for a result.
+      nstars_min: 5
+      # Most stars used, brightest first.
+      nstars_max: 80
+
+    # Keyword arguments for photutils' DAOStarFinder, which finds those stars.  The detection threshold is
+    # star_selection.detect_threshold_nsig times the background standard deviation.
+    daostarfinder:
+      fwhm: 2.0
+      sharplo: 0.2
+      sharphi: 1.0
+      roundlo: -0.5
+      roundhi: 0.5
+      exclude_border: true
 
     psf:
       type: gaussian

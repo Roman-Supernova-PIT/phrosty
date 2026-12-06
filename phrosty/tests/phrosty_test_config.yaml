@@ -20,10 +20,34 @@ photometry:
 
     sfft:
       kerpolyorder: 2
+      satmask_radius: 5
+      mask_dq_cores: false
+      health_check: true
+
+    zeropoint:
+      star_check: true
+      star_calibrate: false
+      flag_mag: 0.03
+
+    star_selection:
+      detect_threshold_nsig: 30.0
+      saturation_max: 500.0
+      bright_enough: 50.0
+      nstars_min: 5
+      nstars_max: 80
+
+    daostarfinder:
+      fwhm: 2.0
+      sharplo: 0.2
+      sharphi: 1.0
+      roundlo: -0.5
+      roundhi: 0.5
+      exclude_border: true
 
     psf:
       type: gaussian
       params: {'sigmax': 0.43, 'sigmay': 0.43}
+      phase_correct: false
 
   paths:
     spectra1d: /dev/null

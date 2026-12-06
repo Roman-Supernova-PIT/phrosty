@@ -22,11 +22,10 @@ from astropy.wcs.utils import skycoord_to_pixel
 import fitsio
 from photutils.aperture import CircularAnnulus, CircularAperture, aperture_photometry
 from photutils.detection import DAOStarFinder
-from roman_datamodels import dqflags
 
 # Imports INTERNAL
 import phrosty
-from phrosty.imagesubtraction import interpolate_over_bad_pixels, sky_subtract, stampmaker
+from phrosty.imagesubtraction import bad_flags, interpolate_over_bad_pixels, sky_subtract, stampmaker
 from phrosty.utils import ImageLookupError, band_aliases, map_band, managed_pool, rss_report
 from sfft.SpaceSFFTFlow import SpaceSFFT_Flow
 from snappl.dbclient import SNPITDBClient
@@ -179,9 +178,8 @@ class PipelineImage:
         """
         try:
             return sky_subtract( self.image, temp_dir=self.temp_dir,
-                                 mask_radius=self.config.value( 'photometry.phrosty.sfft.satmask_radius', default=5 ),
-                                 mask_dq_cores=self.config.value( 'photometry.phrosty.sfft.mask_dq_cores',
-                                                                  default=False ) )
+                                 mask_radius=self.config.value( 'photometry.phrosty.sfft.satmask_radius' ),
+                                 mask_dq_cores=self.config.value( 'photometry.phrosty.sfft.mask_dq_cores' ) )
         except Exception as ex:
             self.failure_location = 'skysub'
             SNLogger.exception( ex )
@@ -784,74 +782,80 @@ class Pipeline:
         op = sfftifier.op
         stamp_sfft = op.ascontiguousarray( op.asarray( op.transpose_if_needed( stamp ) ), dtype=np.float64 )
         conv_stamp = op.FFT_CONVOLVE( stamp_sfft, sfftifier.PSF_resamp_object, PAD_FILL_VALUE=0.0,
-                                      NAN_FILL_VALUE=None, NORMALIZE_KERNEL=True, FORCE_OUTPUT_C_CONTIGUOUS=True,
-                                      FFT_BACKEND="Cupy" )
+                                      NAN_FILL_VALUE=None, NORMALIZE_KERNEL=True, FORCE_OUTPUT_C_CONTIGUOUS=True )
         decorr_psf = op.asnumpy( sfftifier.apply_decorrelation( conv_stamp ) )
         return decorr_psf, x, y, x0, y0
 
-    @staticmethod
-    def _bad_flags( flags ):
-        """Find pixels whose DQ flags make them unusable for star photometry.
+    def _find_stars( self, data ):
+        """Find star candidates on an image with DAOStarFinder.
 
-        Every DQ flag counts as bad except WARM and LOW_QE.
+        Uses photometry.phrosty.daostarfinder for the DAOStarFinder
+        keyword arguments, with a detection threshold of
+        photometry.phrosty.star_selection.detect_threshold_nsig times
+        the background standard deviation.
 
         Parameters
         ----------
-          flags: np.array of int
-            The DQ flags array of an image.
+          data: np.array
+            The image data.  NaN pixels are treated as 0 for detection.
 
         Returns
         -------
-          np.array of bool
-            True where the pixel is bad.
+          stars: np.array of shape (N, 3)
+            The x, y, and peak of each candidate, highest peak first.
+
+          bkg_median, bkg_std: float
+            Sigma-clipped median and standard deviation of the
+            background.
 
         """
-        badbits = 2 ** len( dqflags.pixel ) - 1 - dqflags.pixel.WARM - dqflags.pixel.LOW_QE
-        return ( np.asarray( flags ) & badbits ) > 0
+        ny, nx = data.shape
+        _, bkg_median, bkg_std = sigma_clipped_stats( data[ny//8:7*ny//8:4, nx//8:7*nx//8:4], sigma=3 )
+        nsig = self.config.value( 'photometry.phrosty.star_selection.detect_threshold_nsig' )
+        daofind_kwargs = self.config.value( 'photometry.phrosty.daostarfinder' )
+        sources = DAOStarFinder( threshold=nsig * bkg_std, **daofind_kwargs )( np.nan_to_num( data - bkg_median ) )
+        if sources is None or len( sources ) == 0:
+            return np.zeros( ( 0, 3 ) ), bkg_median, bkg_std
+        xcol, ycol = ( ( 'x_centroid', 'y_centroid' ) if 'x_centroid' in sources.colnames
+                       else ( 'xcentroid', 'ycentroid' ) )
+        stars = np.c_[ sources[xcol], sources[ycol], sources['peak'] ]
+        return stars[ np.argsort( stars[:, 2] )[::-1] ], bkg_median, bkg_std
 
-    def _zp_stars( self, pimg, nsig=30.0, peak_max=500.0 ):
+    def _zp_stars( self, pimg ):
         """Find isolated, DQ-clean, unsaturated stars on one image and measure their fluxes.
 
         Each flux is the sky-subtracted flux in a 4 px radius aperture
         (sky from a 12-20 px annulus), times this image's aperture
         correction: the median ratio of the 8 px to the 4 px aperture
-        flux of its stars.
+        flux of its stars.  Stars are picked with the
+        photometry.phrosty.star_selection settings (see _find_stars).
 
         Parameters
         ----------
           pimg: phrosty.pipeline.PipelineImage
             The image.  It must already be sky subtracted.
 
-          nsig: float, default 30.0
-            Detection threshold, in units of the background standard
-            deviation.
-
-          peak_max: float, default 500.0
-            Stars with a higher peak are left out, as they may be
-            non-linear.
-
         Returns
         -------
           np.array of shape (N, 3)
-            One row per star: ra and dec in degrees, and flux.  It has
-            no rows if fewer than 5 usable stars are found.
+            One row per star, brightest first: ra and dec in degrees,
+            and flux.  At most star_selection.nstars_max rows; no rows
+            if fewer than star_selection.nstars_min usable stars are
+            found.
 
         """
+        saturation_max = self.config.value( 'photometry.phrosty.star_selection.saturation_max' )
+        bright_enough = self.config.value( 'photometry.phrosty.star_selection.bright_enough' )
+        nstars_min = self.config.value( 'photometry.phrosty.star_selection.nstars_min' )
+        nstars_max = self.config.value( 'photometry.phrosty.star_selection.nstars_max' )
         data = np.asarray( pimg.skysub_img.data, float )
-        bad_pix = self._bad_flags( pimg.image.flags )
+        bad_pix = bad_flags( pimg.image.flags )
         ny, nx = data.shape
-        _, bkg_median, bkg_std = sigma_clipped_stats( data[ny//8:7*ny//8:4, nx//8:7*nx//8:4], sigma=3 )
-        sources = DAOStarFinder( fwhm=2.0, threshold=nsig * bkg_std, sharplo=0.2, sharphi=1.0, roundlo=-0.5,
-                                 roundhi=0.5, exclude_border=True )( np.nan_to_num( data - bkg_median ) )
-        if sources is None or len( sources ) == 0:
-            return np.zeros( ( 0, 3 ) )
-        xcol, ycol = ( ( 'x_centroid', 'y_centroid' ) if 'x_centroid' in sources.colnames
-                       else ( 'xcentroid', 'ycentroid' ) )
-        stars = np.c_[ sources[xcol], sources[ycol], sources['peak'] ]
+        stars, _, bkg_std = self._find_stars( data )
         keep = []
         for i, ( x, y, peak ) in enumerate( stars ):
             ix, iy = int( round( x ) ), int( round( y ) )
-            if peak > peak_max or not ( 30 < ix < nx - 30 and 30 < iy < ny - 30 ):
+            if peak > saturation_max or not ( 30 < ix < nx - 30 and 30 < iy < ny - 30 ):
                 continue
             if ( np.hypot( stars[:, 0] - x, stars[:, 1] - y ) < 15 ).sum() > 1:
                 continue
@@ -869,8 +873,8 @@ class Pipeline:
         flux_large = ( aperture_photometry( data, CircularAperture( positions, 8 ),
                                          method='exact' )['aperture_sum'].value
                        - sky * np.pi * 64 )
-        good = ( flux_small > 50 * bkg_std ) & ( flux_large > 0 )
-        if good.sum() < 5:
+        good = np.flatnonzero( ( flux_small > bright_enough * bkg_std ) & ( flux_large > 0 ) )[:nstars_max]
+        if len( good ) < nstars_min:
             return np.zeros( ( 0, 3 ) )
         aperture_corr = float( np.median( ( flux_large / flux_small )[good] ) )
         ra, dec = pimg.image.get_wcs().pixel_to_world( positions[good, 0], positions[good, 1] )
@@ -894,8 +898,8 @@ class Pipeline:
 
         Sets dzp_star, n_zp_stars, and zp_flag on every image that
         hasn't failed.  zp_flag is True if |dzp_star| is more than
-        photometry.phrosty.zp.flag_mag, or if fewer than 8 stars were
-        matched.  With photometry.phrosty.zp.star_calibrate, the light
+        photometry.phrosty.zeropoint.flag_mag, or if fewer than 8 stars were
+        matched.  With photometry.phrosty.zeropoint.star_calibrate, the light
         curve uses the header zeropoint plus dzp_star.
 
         """
@@ -946,7 +950,7 @@ class Pipeline:
                     n_matched[ name ] = n_stars
         sci_dzp = [ dzp[ pimg.image.name ] for pimg in self.science_images if pimg.image.name in dzp ]
         median_sci_dzp = float( np.median( sci_dzp ) ) if sci_dzp else 0.0
-        flag_mag = float( self.config.value( 'photometry.phrosty.zp.flag_mag', default=0.03 ) )
+        flag_mag = float( self.config.value( 'photometry.phrosty.zeropoint.flag_mag' ) )
         for pimg in images:
             name = pimg.image.name
             if name in dzp:
@@ -959,7 +963,7 @@ class Pipeline:
                            f"star correction {pimg.dzp_star:+.4f} mag "
                            f"({pimg.n_zp_stars} stars){'  FLAG' if pimg.zp_flag else ''}" )
 
-    def subtraction_health( self, sfftifier, sci_image, templ_image, n_max=80 ):
+    def subtraction_health( self, sfftifier, sci_image, templ_image ):
         """Check the subtraction's photometric ratio against isolated, unsaturated stars.
 
         Works on SFFT's own arrays, which share one internal frame: the
@@ -967,7 +971,10 @@ class Pipeline:
         cross-convolved resampled template (PixA_Cresamp_object), and
         the difference before decorrelation (PixA_DIFF).  Stars with
         DQ-flagged pixels near their core in either image are left out,
-        because their science/template ratio is corrupted.
+        because their science/template ratio is corrupted.  Stars are
+        picked with the photometry.phrosty.star_selection settings (see
+        _find_stars), using at most star_selection.nstars_max of them,
+        brightest first.
 
         Parameters
         ----------
@@ -981,9 +988,6 @@ class Pipeline:
           templ_image: phrosty.pipeline.PipelineImage
             The template image.
 
-          n_max: int, default 80
-            Use at most this many stars, brightest first.
-
         Returns
         -------
           results: dict
@@ -995,7 +999,8 @@ class Pipeline:
               ratio of the stars, which should be about 0
             * 'n_check_stars': number of stars used (int)
 
-            star_ratio and star_resid are NaN if no stars are used.
+            star_ratio and star_resid are NaN if fewer than
+            star_selection.nstars_min stars are used.
 
         """
         to_numpy = sfftifier.op.asnumpy
@@ -1005,25 +1010,21 @@ class Pipeline:
         conv_templ = np.nan_to_num( to_numpy( sfftifier.PixA_Cresamp_object ) )
         diff = np.nan_to_num( to_numpy( sfftifier.PixA_DIFF ) )
         templ_coverage = to_numpy( sfftifier.PixA_resamp_object ) != 0
+        saturation_max = self.config.value( 'photometry.phrosty.star_selection.saturation_max' )
+        bright_enough = self.config.value( 'photometry.phrosty.star_selection.bright_enough' )
+        nstars_min = self.config.value( 'photometry.phrosty.star_selection.nstars_min' )
+        nstars_max = self.config.value( 'photometry.phrosty.star_selection.nstars_max' )
         ny, nx = conv_sci.shape
-        _, bkg_median, bkg_std = sigma_clipped_stats( conv_sci[ny//8:7*ny//8:4, nx//8:7*nx//8:4], sigma=3 )
-        sources = DAOStarFinder( fwhm=2.5, threshold=30 * bkg_std, sharplo=0.2, sharphi=1.0, roundlo=-0.5,
-                                 roundhi=0.5, exclude_border=True )( conv_sci - bkg_median )
-        if sources is None or len( sources ) == 0:
-            return result
-        xcol, ycol = ( ( 'x_centroid', 'y_centroid' ) if 'x_centroid' in sources.colnames
-                       else ( 'xcentroid', 'ycentroid' ) )
-        sources = sources[ ( sources['peak'] < 300 )
-                           & ( sources[xcol] > 40 ) & ( sources[xcol] < nx - 40 )
-                           & ( sources[ycol] > 40 ) & ( sources[ycol] < ny - 40 ) ]
-        stars = np.c_[ sources[xcol], sources[ycol], sources['peak'] ]
-        stars = stars[ np.argsort( stars[:, 2] )[::-1] ]
+        stars, _, bkg_std = self._find_stars( conv_sci )
+        stars = stars[ ( stars[:, 2] < saturation_max )
+                       & ( stars[:, 0] > 40 ) & ( stars[:, 0] < nx - 40 )
+                       & ( stars[:, 1] > 40 ) & ( stars[:, 1] < ny - 40 ) ]
 
         # SFFT's internal arrays may be transposed relative to the images.
         probe = to_numpy( sfftifier.op.transpose_if_needed( np.array( [ [ 0., 1. ], [ 0., 0. ] ] ) ) )
         transposed = bool( probe[1, 0] == 1.0 )
-        sci_bad = self._bad_flags( sci_image.image.flags )
-        templ_bad = self._bad_flags( templ_image.image.flags )
+        sci_bad = bad_flags( sci_image.image.flags )
+        templ_bad = bad_flags( templ_image.image.flags )
         sci_wcs = sci_image.image.get_wcs()
         templ_wcs = templ_image.image.get_wcs()
 
@@ -1036,7 +1037,7 @@ class Pipeline:
 
         ratios, resids = [], []
         for x, y, _peak in stars:
-            if len( ratios ) >= n_max:
+            if len( ratios ) >= nstars_max:
                 break
             if ( np.hypot( stars[:, 0] - x, stars[:, 1] - y ) < 15 ).sum() > 1:
                 continue
@@ -1056,13 +1057,13 @@ class Pipeline:
             flux_sci = aperture_flux( conv_sci, x, y )
             flux_templ = aperture_flux( conv_templ, x, y )
             flux_diff = aperture_flux( diff, x, y )
-            if flux_templ > 20 * bkg_std:
+            if flux_templ > bright_enough * bkg_std:
                 ratios.append( flux_sci / flux_templ )
                 resids.append( flux_diff / flux_templ )
-        if ratios:
+        result['n_check_stars'] = len( ratios )
+        if len( ratios ) >= nstars_min:
             result['star_ratio'] = float( np.median( ratios ) )
             result['star_resid'] = float( np.median( resids ) )
-            result['n_check_stars'] = len( ratios )
         SNLogger.info( f"subtraction health: kernel sum {result['kernel_sum']:.4f}, "
                        f"stars science/template {result['star_ratio']:.4f}, "
                        f"stars residue/template {result['star_resid']:+.4f} (n={result['n_check_stars']})" )
@@ -1204,7 +1205,7 @@ class Pipeline:
         results_dict['star_ratio'] = health.get( 'star_ratio', np.nan )
         results_dict['star_resid'] = health.get( 'star_resid', np.nan )
         results_dict['n_check_stars'] = health.get( 'n_check_stars', 0 )
-        use_phase = ( self.config.value( 'photometry.phrosty.psf.phase_correct', default=False )
+        use_phase = ( self.config.value( 'photometry.phrosty.psf.phase_correct' )
                       and templ_image.image.name in sci_image.decorr_psf_phase_path )
         results_dict['phase_correct'] = bool( use_phase )
 
@@ -1257,7 +1258,7 @@ class Pipeline:
             results_dict['n_zp_stars'] = sci_image.n_zp_stars
             results_dict['zp_flag'] = sci_image.zp_flag
             # Optionally correct the header zeropoint with the star-based one.
-            if self.config.value( 'photometry.phrosty.zp.star_calibrate', default=False ):
+            if self.config.value( 'photometry.phrosty.zeropoint.star_calibrate' ):
                 results_dict['zpt'] = results_dict['zpt_header'] + sci_image.dzp_star
             else:
                 results_dict['zpt'] = results_dict['zpt_header']
@@ -1701,7 +1702,7 @@ class Pipeline:
             SNLogger.info( "Running sky subtraction" )
             with nvtx.annotate( "skysub", color=0xff8888 ):
                 self.sky_sub_all_images()
-            if self.config.value( 'photometry.phrosty.zp.star_check', default=True ):
+            if self.config.value( 'photometry.phrosty.zeropoint.star_check' ):
                 SNLogger.info( "Checking per-exposure zeropoints against stars" )
                 try:
                     self.star_zeropoints()
@@ -1815,7 +1816,7 @@ class Pipeline:
                             SNLogger.info( f"Memory after find_decorrelation and variance: {rss_report()}" )
 
                     if ( 'find_decorrelation' in steps and not i_failed_gpu
-                         and self.config.value( 'photometry.phrosty.sfft.health_check', default=True ) ):
+                         and self.config.value( 'photometry.phrosty.sfft.health_check' ) ):
                         SNLogger.info( "...subtraction_health" )
                         with nvtx.annotate( "subtraction_health", color=0x44ccff ):
                             try:
@@ -1874,7 +1875,7 @@ class Pipeline:
                             SNLogger.info( f"Memory after apply_decorrelation: {rss_report()}" )
 
                     if ( 'apply_decorrelation' in steps and not i_failed_gpu
-                         and self.config.value( 'photometry.phrosty.psf.phase_correct', default=False ) ):
+                         and self.config.value( 'photometry.phrosty.psf.phase_correct' ) ):
                         # Decorrelated photometry PSF at the object's sub-pixel position.
                         SNLogger.info( "...make_phase_psf" )
                         with nvtx.annotate( "make_phase_psf", color=0xccccff ):
