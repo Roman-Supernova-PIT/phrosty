@@ -12,13 +12,16 @@ system:
 
 photometry:
   phrosty:
+    verbose: true
     keep_intermediate: true
     remove_temp_dir: false
     mem_trace: false
-    kerpolyorder: 2
+    nprocs: 1
+    nwrite: 1
 
     sfft:
       radius_cut_detmask: 2
+      kerpolyorder: 2
       satmask_radius: 21
       mask_dq_cores: true
       mask_dq_cores_nsig: 20.0
