@@ -28,6 +28,11 @@ photometry:
       mask_dq_cores: true
       # With mask_dq_cores, DQ-flagged pixels brighter than this many sky RMS count as bright-source cores.
       mask_dq_cores_nsig: 20.0
+      # Sky-subtracted pixels brighter than this (in the image's units, DN/s) count as non-linear: they are grown
+      # by satmask_radius and removed from the kernel-fit mask.
+      nonlinear_threshold: 1000
+      # Radius (px) by which each detected source is grown to make the kernel-fit (detection) mask.
+      footprint_radius: 10
 
     # DQ flags.  Every flag counts as bad except those in ignore_flags (names from roman_datamodels.dqflags.pixel).
     # Bad pixels are filled with their nearest good neighbor before subtraction, and stars with bad pixels are

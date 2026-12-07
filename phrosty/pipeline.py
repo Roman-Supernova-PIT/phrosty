@@ -188,6 +188,8 @@ class PipelineImage:
             ignore_flags = self.config.value( 'photometry.phrosty.dq.ignore_flags' )
             sfft_cfg = self.config.value( 'photometry.phrosty.sfft' )
             skysub = sky_subtract( self.image, ignore_flags, temp_dir=self.temp_dir,
+                                   nonlinear_threshold=sfft_cfg['nonlinear_threshold'],
+                                   footprint_radius=sfft_cfg['footprint_radius'],
                                    mask_radius=sfft_cfg['satmask_radius'],
                                    mask_dq_cores=sfft_cfg['mask_dq_cores'],
                                    mask_dq_cores_nsig=sfft_cfg['mask_dq_cores_nsig'] )

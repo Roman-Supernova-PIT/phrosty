@@ -24,6 +24,8 @@ photometry:
       satmask_radius: 21
       mask_dq_cores: true
       mask_dq_cores_nsig: 20.0
+      nonlinear_threshold: 1000
+      footprint_radius: 10
 
     dq:
       ignore_flags: [WARM, LOW_QE, PERSISTENCE, JUMP_DET, UNRELIABLE_SLOPE]

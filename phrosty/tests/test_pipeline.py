@@ -43,12 +43,19 @@ def test_pipeline_run_simple_gauss1( config ):
     #   VERY careful to restore things after you are done, then you're doing it wrong.
     orig_psf = config.value( 'photometry.phrosty.psf.type' )
     orig_psf_params = config.value( 'photometry.phrosty.psf.params' )
+    orig_nonlinear_threshold = config.value( 'photometry.phrosty.sfft.nonlinear_threshold' )
 
     try:
         config._static = False
         config.set_value( 'photometry.phrosty.psf.type', 'gaussian' )
         # config.set_value( 'photometry.phrosty.psf.params', { 'sigmax': 1., 'sigmay': 1., 'theta': 0. } )
         config.set_value( 'photometry.phrosty.psf.params', { 'sigmax': 2., 'sigmay': 2., 'theta': 0. } )
+        # Every star in these simulated images that is bright enough to be detected also has pixels above the
+        #   default nonlinear_threshold (1000).  sky_subtract grows those pixels by satmask_radius (21), which is
+        #   larger than a source's detection footprint (footprint_radius, 10), so every source would be removed
+        #   from the kernel-fit mask, the mask would be empty, and SFFT couldn't fit a kernel for any pair.  The
+        #   simulated images have no non-linear pixels, so put the threshold above anything in them.
+        config.set_value( 'photometry.phrosty.sfft.nonlinear_threshold', 1e6 )
 
         pip = Pipeline( obj,
                         imgcol,
@@ -71,6 +78,8 @@ def test_pipeline_run_simple_gauss1( config ):
         apresid = []
         plotzpt = 31.4
         lc_obj = Lightcurve( filepath=ltcv, no_base_path=True )
+        # The flux checks below are commented out, so make sure that every pair was measured at all.
+        assert all( lc_obj.lightcurve['success'] )
         for row in lc_obj.lightcurve:
             mjd = row['mjd']
             # We know what the fluxes are supposed to be; see
@@ -154,6 +163,7 @@ def test_pipeline_run_simple_gauss1( config ):
         # Fix the naughty damage we did to config
         config.set_value( 'photometry.phrosty.psf.type', orig_psf )
         config.set_value( 'photometry.phrosty.psf.params', orig_psf_params )
+        config.set_value( 'photometry.phrosty.sfft.nonlinear_threshold', orig_nonlinear_threshold )
         config._static = True
 
 
