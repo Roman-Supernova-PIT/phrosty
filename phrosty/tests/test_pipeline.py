@@ -181,7 +181,11 @@ def test_pipeline_run( config, object_for_tests, ou2024_image_collection,
                             'template_observation_id', 'template_sca', 'aperture_sum', 'mag', 'mag_err',
                             'raw_flux', 'raw_flux_err', 'raw_zpt', 'raw_aperture_sum', 'raw_mag',
                             'phase_correct', 'kernel_sum', 'star_ratio', 'star_resid', 'n_check_stars',
-                            'zpt_header', 'dzp_star', 'n_zp_stars', 'zp_flag', 'success' )
+                            'zpt_header', 'dzp_star', 'n_zp_stars', 'zp_flag',
+                            'sci_flags_center', 'sci_flags_or', 'sci_flags_npix_any', 'sci_flags_npix_bad',
+                            'sci_flags_npix', 'sci_npix_nonfinite',
+                            'templ_flags_center', 'templ_flags_or', 'templ_flags_npix_any', 'templ_flags_npix_bad',
+                            'templ_flags_npix', 'templ_npix_nonfinite', 'dq_flag', 'success' )
         assert len(ifp) == 2
 
         pairs = []
@@ -209,6 +213,14 @@ def test_pipeline_run( config, object_for_tests, ou2024_image_collection,
                                                                     rel=1e-9 )
             assert float( pair['mag'] ) == pytest.approx( float( pair['raw_mag'] ) + float( pair['raw_zpt'] ),
                                                           abs=1e-9 )
+
+            # The DQ summary is measured on both images, over the pixels within 3 pixels of the object
+            #   (about pi * 3**2 of them, depending on where in its pixel the object is).
+            for prefix in ( 'sci', 'templ' ):
+                assert int( pair[ f'{prefix}_flags_npix' ] ) == pytest.approx( np.pi * 9, abs=4 )
+                assert 0 <= int( pair[ f'{prefix}_flags_npix_bad' ] ) <= int( pair[ f'{prefix}_flags_npix_any' ] )
+            assert bool( pair['dq_flag'] ) == ( int( pair['sci_flags_npix_bad'] ) > 0
+                                                or int( pair['templ_flags_npix_bad'] ) > 0 )
 
         # Tests aren't exactly reproducible from one run to the next,
         #   because the OU24 classes have random numbers in them, and we aren't

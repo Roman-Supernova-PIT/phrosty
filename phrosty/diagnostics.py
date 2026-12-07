@@ -11,7 +11,7 @@ from snappl.logger import SNLogger
 
 
 def subtraction_health( sfftifier, sci_flags, sci_wcs, templ_flags, templ_wcs, star_selection, daostarfinder,
-                        edge_border, coverage_halfwidth, dq_halfwidth, sky_annulus, sky_npix_min,
+                        edge_border, coverage_halfwidth, dq_halfwidth, ignore_flags, sky_annulus, sky_npix_min,
                         aperture_radius, nstars_max ):
     """Check the subtraction's photometric ratio against isolated, unsaturated stars.
 
@@ -51,6 +51,10 @@ def subtraction_health( sfftifier, sci_flags, sci_wcs, templ_flags, templ_wcs, s
       dq_halfwidth: int
         Stars with a DQ-flagged pixel within this many pixels (a square
         box) of their center, in either image, are left out.
+
+      ignore_flags: list of str
+        Names of the DQ flags that don't make a pixel bad; see
+        phrosty.imagesubtraction.bad_flags().
 
       sky_annulus: list of (float, float)
         Inner and outer radius, in pixels, of the sky annulus.
@@ -96,8 +100,8 @@ def subtraction_health( sfftifier, sci_flags, sci_wcs, templ_flags, templ_wcs, s
     # SFFT's internal arrays may be transposed relative to the images.
     probe = to_numpy( sfftifier.op.transpose_if_needed( np.array( [ [ 0., 1. ], [ 0., 0. ] ] ) ) )
     transposed = bool( probe[1, 0] == 1.0 )
-    sci_bad = bad_flags( sci_flags )
-    templ_bad = bad_flags( templ_flags )
+    sci_bad = bad_flags( sci_flags, ignore_flags )
+    templ_bad = bad_flags( templ_flags, ignore_flags )
 
     def aperture_flux( img, x, y ):
         annulus = CircularAnnulus( ( x, y ), sky_annulus[0], sky_annulus[1] ).to_mask( method='center' ).multiply( img )

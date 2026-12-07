@@ -23,7 +23,8 @@ import fitsio
 # Imports INTERNAL
 import phrosty
 from phrosty.diagnostics import subtraction_health
-from phrosty.imagesubtraction import interpolate_over_bad_pixels, sky_subtract, stampmaker
+from phrosty.imagesubtraction import ( DQ_STATS_KEYS, dq_aperture_stats, dq_flagged, interpolate_over_bad_pixels,
+                                        sky_subtract, stampmaker )
 from phrosty.utils import ImageLookupError, band_aliases, map_band, managed_pool, rss_report
 from phrosty.zeropoints import NJY_ZEROPOINT, star_zeropoints, to_njy, zeropoint_stars
 from sfft.SpaceSFFTFlow import SpaceSFFT_Flow
@@ -138,6 +139,8 @@ class PipelineImage:
         self.dzp_star = 0.0               # star-based zeropoint correction (mag) relative to the ensemble
         self.n_zp_stars = 0
         self.zp_flag = False
+        # DQ flags at the object (phrosty.imagesubtraction.dq_aperture_stats); NaN until measured
+        self.dq_stats = { key: np.nan for key in DQ_STATS_KEYS }
         self.decorr_zptimg_path = {}
         self.decorr_diff_path = {}
         self.zpt_stamp_path = {}
@@ -160,11 +163,16 @@ class PipelineImage:
         self.fail_info_indiv = f'{image.band} {image.observation_id} {image.sca}'
         self.failure_location = None
 
-    def run_sky_subtract( self, mp=True ):
-        """Run sky subtraction using photutils.
+    def run_sky_subtract( self, ra, dec, mp=True ):
+        """Run sky subtraction using photutils, and summarize the DQ flags at the object.
+
+        The DQ summary is made here because the image's flags are in
+        memory now; the images are freed before the photometry.
 
         Parameters
         ----------
+        ra, dec : float
+            Position of the object, in degrees.
         mp : bool, optional
             Toggle multiprocessing, by default True
 
@@ -172,14 +180,21 @@ class PipelineImage:
         -------
         tuple
             Tuple containing sky subtracted image, detection
-            mask array, and sky RMS value.
-            Output of phrosty.imagesubtraction.sky_subtract().
+            mask array, and sky RMS value (the output of
+            phrosty.imagesubtraction.sky_subtract()), followed by the
+            output of phrosty.imagesubtraction.dq_aperture_stats().
         """
         try:
-            return sky_subtract( self.image, temp_dir=self.temp_dir,
-                                 mask_radius=self.config.value( 'photometry.phrosty.sfft.satmask_radius' ),
-                                 mask_dq_cores=self.config.value( 'photometry.phrosty.sfft.mask_dq_cores' ),
-                                 mask_dq_cores_nsig=self.config.value( 'photometry.phrosty.sfft.mask_dq_cores_nsig' ) )
+            ignore_flags = self.config.value( 'photometry.phrosty.dq.ignore_flags' )
+            sfft_cfg = self.config.value( 'photometry.phrosty.sfft' )
+            skysub = sky_subtract( self.image, ignore_flags, temp_dir=self.temp_dir,
+                                   mask_radius=sfft_cfg['satmask_radius'],
+                                   mask_dq_cores=sfft_cfg['mask_dq_cores'],
+                                   mask_dq_cores_nsig=sfft_cfg['mask_dq_cores_nsig'] )
+            x, y = self.image.get_wcs().world_to_pixel( ra, dec )
+            dq_stats = dq_aperture_stats( self.image.data, self.image.noise, self.image.flags, x, y,
+                                          self.config.value( 'photometry.phrosty.dq.flag_radius' ), ignore_flags )
+            return ( *skysub, dq_stats )
         except Exception as ex:
             self.failure_location = 'skysub'
             SNLogger.exception( ex )
@@ -187,7 +202,7 @@ class PipelineImage:
 
     def save_sky_subtract_info( self, info ):
         """Saves the sky-subtracted image, detection mask array,
-        and sky RMS values to attributes.
+        sky RMS value and DQ summary at the object to attributes.
 
         Parameters
         ----------
@@ -199,6 +214,7 @@ class PipelineImage:
         self.skysub_img = info[0]
         self.detmask_img = info[1]
         self.skyrms = info[2]
+        self.dq_stats = info[3]
 
     def get_psf_object( self, x, y ):
         """Get the snappl PSF object for this image, making it the first time.
@@ -615,7 +631,7 @@ class Pipeline:
         if self.nprocs > 1:
             with managed_pool( self.nprocs, wait_label='skysub_wait' ) as pool:
                 for img in all_imgs:
-                    pool.apply_async( img.run_sky_subtract, (), {},
+                    pool.apply_async( img.run_sky_subtract, (self.diaobj.ra, self.diaobj.dec), {},
                                       callback=img.save_sky_subtract_info,
                                       error_callback=partial(log_error, img) )
 
@@ -627,7 +643,7 @@ class Pipeline:
         else:
             for img in all_imgs:
                 try:
-                    img.save_sky_subtract_info( img.run_sky_subtract( mp=False ) )
+                    img.save_sky_subtract_info( img.run_sky_subtract( self.diaobj.ra, self.diaobj.dec, mp=False ) )
                 except Exception as e:
                     SNLogger.error( f'Sky subtraction failure on {img.image.path}: {e}.' )
                     img.failure_location = 'skysub'
@@ -700,7 +716,8 @@ class Pipeline:
         hdr_sci.insert( 'NAXIS', ('NAXIS1', sci_image.image.data.shape[1] ), after=True )
         hdr_sci.insert( 'NAXIS1', ('NAXIS2', sci_image.image.data.shape[0] ), after=True )
         data_sci = sci_image.skysub_img.data
-        noise_sci, _ = interpolate_over_bad_pixels(sci_image.image.noise, sci_image.image.flags)
+        ignore_flags = self.config.value( 'photometry.phrosty.dq.ignore_flags' )
+        noise_sci, _ = interpolate_over_bad_pixels(sci_image.image.noise, sci_image.image.flags, ignore_flags)
         var_sci = noise_sci ** 2
 
         hdr_templ = templ_image.image.get_wcs().get_astropy_wcs().to_header( relax=True )
@@ -708,7 +725,7 @@ class Pipeline:
         hdr_templ.insert( 'NAXIS', ('NAXIS1', templ_image.image.data.shape[1] ), after=True )
         hdr_templ.insert( 'NAXIS1', ('NAXIS2', templ_image.image.data.shape[0] ), after=True )
         data_templ = templ_image.skysub_img.data
-        noise_templ, _ = interpolate_over_bad_pixels(templ_image.image.noise, templ_image.image.flags)
+        noise_templ, _ = interpolate_over_bad_pixels(templ_image.image.noise, templ_image.image.flags, ignore_flags)
         var_templ = noise_templ ** 2
 
         sci_psf = sci_image.psf_data
@@ -821,6 +838,8 @@ class Pipeline:
                                                     star_selection, daostarfinder,
                                                     edge_border=zp_cfg['edge_border'],
                                                     dq_halfwidth=zp_cfg['dq_halfwidth'],
+                                                    ignore_flags=self.config.value(
+                                                        'photometry.phrosty.dq.ignore_flags' ),
                                                     sky_annulus=zp_cfg['sky_annulus'],
                                                     aperture_radius=zp_cfg['aperture_radius'],
                                                     aperture_corr_radius=zp_cfg['aperture_corr_radius'],
@@ -881,6 +900,7 @@ class Pipeline:
                                    edge_border=diag_cfg['edge_border'],
                                    coverage_halfwidth=diag_cfg['coverage_halfwidth'],
                                    dq_halfwidth=diag_cfg['dq_halfwidth'],
+                                   ignore_flags=self.config.value( 'photometry.phrosty.dq.ignore_flags' ),
                                    sky_annulus=diag_cfg['sky_annulus'],
                                    sky_npix_min=diag_cfg['sky_npix_min'],
                                    aperture_radius=diag_cfg['aperture_radius'],
@@ -997,9 +1017,10 @@ class Pipeline:
                                 'aperture_sum', 'mag', 'mag_err', 'success',
                                 'phase_correct', 'kernel_sum', 'star_ratio', 'star_resid', 'n_check_stars',
                                 'zpt_header', 'dzp_star', 'n_zp_stars', 'zp_flag',
-                                'raw_flux', 'raw_flux_err', 'raw_zpt', 'raw_aperture_sum', 'raw_mag']
+                                'raw_flux', 'raw_flux_err', 'raw_zpt', 'raw_aperture_sum', 'raw_mag', 'dq_flag']
+        dq_keys = [ f'{prefix}_{key}' for prefix in ( 'sci', 'templ' ) for key in DQ_STATS_KEYS ]
 
-        results_keys = req_results_keys + phrosty_results_keys
+        results_keys = req_results_keys + phrosty_results_keys + dq_keys
         results_dict = {key: np.nan for key in results_keys}
 
         # Required results keys
@@ -1024,6 +1045,12 @@ class Pipeline:
         results_dict['star_ratio'] = health.get( 'star_ratio', np.nan )
         results_dict['star_resid'] = health.get( 'star_resid', np.nan )
         results_dict['n_check_stars'] = health.get( 'n_check_stars', 0 )
+        for prefix, pimg in ( ( 'sci', sci_image ), ( 'templ', templ_image ) ):
+            for key, val in pimg.dq_stats.items():
+                results_dict[ f'{prefix}_{key}' ] = val
+        results_dict['dq_flag'] = dq_flagged( sci_image.dq_stats['flags_npix_bad'],
+                                              templ_image.dq_stats['flags_npix_bad'],
+                                              self.config.value( 'photometry.phrosty.dq.flag_npix_max' ) )
         use_phase = ( self.config.value( 'photometry.phrosty.psf.phase_correct' )
                       and templ_image.image.name in sci_image.decorr_psf_phase_path )
         results_dict['phase_correct'] = bool( use_phase )
@@ -1366,6 +1393,20 @@ class Pipeline:
             'dzp_star': [],
             'n_zp_stars': [],
             'zp_flag': [],
+            # DQ flags within photometry.phrosty.dq.flag_radius of the object, on the science and the template image
+            'sci_flags_center': [],
+            'sci_flags_or': [],
+            'sci_flags_npix_any': [],
+            'sci_flags_npix_bad': [],
+            'sci_flags_npix': [],
+            'sci_npix_nonfinite': [],
+            'templ_flags_center': [],
+            'templ_flags_or': [],
+            'templ_flags_npix_any': [],
+            'templ_flags_npix_bad': [],
+            'templ_flags_npix': [],
+            'templ_npix_nonfinite': [],
+            'dq_flag': [],
             'success': []
         }
 

@@ -29,6 +29,16 @@ photometry:
       # With mask_dq_cores, DQ-flagged pixels brighter than this many sky RMS count as bright-source cores.
       mask_dq_cores_nsig: 20.0
 
+    # DQ flags.  Every flag counts as bad except those in ignore_flags (names from roman_datamodels.dqflags.pixel).
+    # Bad pixels are filled with their nearest good neighbor before subtraction, and stars with bad pixels are
+    # left out of the zeropoint and health checks.  The list is sidecar's, plus UNRELIABLE_SLOPE.  The light curve
+    # records the flags within flag_radius px of the object; dq_flag is set when the science or the template image
+    # has more than flag_npix_max bad pixels there.
+    dq:
+      ignore_flags: [WARM, LOW_QE, PERSISTENCE, JUMP_DET, UNRELIABLE_SLOPE]
+      flag_radius: 3
+      flag_npix_max: 0
+
     # Per-exposure zeropoint check against field stars (always recorded when star_check is true);
     # star_calibrate applies the star-based correction to the light-curve zpt.
     zeropoint:

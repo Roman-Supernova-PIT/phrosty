@@ -541,6 +541,16 @@ PSF settings:
 
 * ``photometry.phrosty.psf.phase_correct`` toggles phase-corrected PSF photometry. The default is ``true``. An object is rarely at the center of a pixel, and the Roman Space Telescope's pixels undersample its PSF, so shifting a PSF model made for the pixel center to the object's position biases the measured flux by an amount that depends on where in the pixel the object is. With ``phase_correct``, ``phrosty`` renders the science PSF at the object's sub-pixel position, cross-convolves it with the template PSF and applies the same decorrelation as to the difference image, and fits that model centered on the pixel holding the object. The photometry is then done on the full difference image instead of the stamp. With ``false``, ``phrosty`` fits the decorrelated PSF made for the pixel center, shifted to the object's position.
 
+DQ flag settings:
+
+Each pixel of a Roman Space Telescope image carries data quality (DQ) flags. ``phrosty`` counts a pixel as bad if it carries any DQ flag except those in ``photometry.phrosty.dq.ignore_flags``. Before subtraction, each bad pixel (and each NaN pixel) of the science and template images is filled with the value of its nearest good pixel, in the image and in its noise. Bad pixels also decide which stars are left out of the zeropoint check and the subtraction health check, and, with ``photometry.phrosty.sfft.mask_dq_cores``, which pixels are left out of the kernel fit.
+
+Filling throws away the pixel's measured value. On the core of the transient, the nearest good pixels are in the wings, so filling removes light from the transient before subtraction, and its flux reads low. Nothing in the photometry itself can see this, so the light curve records the DQ flags at the object (see the ``sci_`` and ``templ_`` flag columns and ``dq_flag`` below).
+
+* ``photometry.phrosty.dq.ignore_flags`` is the list of DQ flag names (from ``roman_datamodels.dqflags.pixel``) that do *not* make a pixel bad. Every other flag does. The default is ``[WARM, LOW_QE, PERSISTENCE, JUMP_DET, UNRELIABLE_SLOPE]``. This is the list that ``sidecar`` uses, plus ``UNRELIABLE_SLOPE``: on Roman Space Telescope data, fixed patches of ``UNRELIABLE_SLOPE`` pixels can hold normal data, and filling them on a transient's core loses its flux (see `issue #246 <https://github.com/Roman-Supernova-PIT/phrosty/issues/246>`__). Recent ``romancal`` versions can also set ``JUMP_DET`` on the cores of moderately bright sources. ``phrosty`` used only ``[WARM, LOW_QE]`` before this was a setting. A name that isn't a DQ flag is skipped, with a warning in the log.
+* ``photometry.phrosty.dq.flag_radius`` is the radius, in pixels, of the circle around the object in which the DQ flags are summarized for the light curve. The default is 3, the same as ``sidecar`` and as the ``aperture_sum`` aperture. A pixel is in the circle if its center is. Near the edge of an image, only the part of the circle on the image counts.
+* ``photometry.phrosty.dq.flag_npix_max``: ``dq_flag`` is set when the science or the template image has more than this many bad pixels in that circle. The default is 0, the same cut that ``sidecar`` uses to reject detections.
+
 Zeropoint settings:
 
 ``phrosty`` can check each exposure's header zeropoint against field stars. It finds isolated, unsaturated, DQ-clean stars on every image (see the star selection settings below), measures their fluxes in an aperture with an aperture correction, and matches them on the sky to the stars of an image that is already calibrated. The first science image is the reference; an image that doesn't overlap it enough is tied through another image that is already calibrated. The ratio of a star's fluxes on two images, with their header zeropoints, gives the correction to the header zeropoint. The corrections are then shifted so that their median over the science images is 0, so the header zeropoints together still set the absolute scale.
@@ -654,7 +664,17 @@ The columns in the output ``pq`` files are:
 * ``dzp_star``: the star-based correction to the header zeropoint, in magnitudes.
 * ``n_zp_stars``: the number of stars the zeropoint correction is based on.
 * ``zp_flag``: ``true`` if the correction is larger than ``photometry.phrosty.zeropoint.flag_mag``, if too few stars matched, or if the image couldn't be checked.
+* ``sci_flags_center``: the DQ flags (the sum of the flag bits) of the science image pixel holding the object. That pixel is ``floor( pix_x + 0.5 )``, ``floor( pix_y + 0.5 )``, the same pixel that the PSF stamps are centered on.
+* ``sci_flags_or``: the bitwise OR of the DQ flags of the science image pixels within ``photometry.phrosty.dq.flag_radius`` of the object, that is, every flag that appears there.
+* ``sci_flags_npix_any``: the number of science image pixels in that circle with any DQ flag set.
+* ``sci_flags_npix_bad``: the number of science image pixels in that circle that are bad (see ``photometry.phrosty.dq.ignore_flags``). These were filled before subtraction.
+* ``sci_flags_npix``: the number of science image pixels in that circle. It is smaller than usual if the object is within ``flag_radius`` of the edge of the image.
+* ``sci_npix_nonfinite``: the number of science image pixels in that circle whose data are not finite, or whose noise is not finite and positive. Pixels with NaN data were also filled before subtraction.
+* ``templ_flags_center``, ``templ_flags_or``, ``templ_flags_npix_any``, ``templ_flags_npix_bad``, ``templ_flags_npix``, ``templ_npix_nonfinite``: the same for the template image, at the object's position on the template.
+* ``dq_flag``: ``true`` if ``sci_flags_npix_bad`` or ``templ_flags_npix_bad`` is larger than ``photometry.phrosty.dq.flag_npix_max``, or if either image wasn't measured (its DQ flag columns are NaN). Such a point may have lost flux to the filling. The flag doesn't change ``success`` or the photometry.
 * ``success``: ``true`` if the photometry for this pair worked. If it is ``false``, the photometry columns are NaN.
+
+The 12 DQ flag columns hold whole numbers, but they are stored as floats, so that they can be NaN: they are NaN for an image that wasn't measured, because the object isn't on that image (pixel ``i`` covers ``i - 0.5`` to ``i + 0.5``, so the image covers -0.5 to its width - 0.5) or because its sky subtraction failed. The DQ flags fit exactly in a float.
 
 The health check columns (``kernel_sum``, ``star_ratio``, ``star_resid``) are NaN, and ``n_check_stars`` is 0, if ``photometry.phrosty.diagnostics.health_check`` is off. The zeropoint columns hold no correction (``dzp_star`` 0, ``n_zp_stars`` 0, ``zp_flag`` ``false``) if ``photometry.phrosty.zeropoint.star_check`` is off.
 

@@ -1,10 +1,11 @@
-__all__ = [ 'bad_flags', 'sky_subtract', 'stampmaker' ]
+__all__ = [ 'DQ_STATS_KEYS', 'bad_flags', 'dq_aperture_stats', 'dq_flagged', 'sky_subtract', 'stampmaker' ]
 
 # IMPORTS Standard:
 from astropy.io import fits
 from astropy.stats import SigmaClip
 import numpy as np
 import pathlib
+from photutils.aperture import CircularAperture
 from photutils.background import Background2D
 from photutils.segmentation import detect_threshold, detect_sources
 from photutils.utils import circular_footprint
@@ -22,15 +23,25 @@ import snappl.image
 from snappl.logger import SNLogger
 
 
-def bad_flags( flags ):
+# The DQ summaries that dq_aperture_stats() returns, the same as sidecar's per-source flag columns.
+DQ_STATS_KEYS = ( 'flags_center', 'flags_or', 'flags_npix_any', 'flags_npix_bad', 'flags_npix', 'npix_nonfinite' )
+
+
+def bad_flags( flags, ignore_flags ):
     """Find pixels whose DQ flags mark them as bad.
 
-    Every DQ flag counts as bad except WARM and LOW_QE.
+    Every DQ flag counts as bad except those named in ignore_flags.
 
     Parameters
     ----------
       flags: np.array of int
         The DQ flags array of an image.
+
+      ignore_flags: list of str
+        Names of the roman_datamodels.dqflags.pixel flags that don't
+        make a pixel bad (the photometry.phrosty.dq.ignore_flags
+        setting).  A name that isn't a DQ flag is skipped with a
+        warning.
 
     Returns
     -------
@@ -38,11 +49,115 @@ def bad_flags( flags ):
         True where the pixel is bad.
 
     """
-    badbits = 2 ** len( dqflags.pixel ) - 1 - dqflags.pixel.WARM - dqflags.pixel.LOW_QE
+    unknown = [ name for name in ignore_flags if name not in dqflags.pixel.__members__ ]
+    if unknown:
+        SNLogger.warning( f"Skipping names in ignore_flags that are not DQ flags: {unknown}" )
+    # Kept as a numpy uint32, like the flags themselves: numpy refuses to combine a Python int this large with
+    #   flags stored in a smaller integer type.
+    ignorebits = np.uint32( 0 )
+    for name in ( name for name in ignore_flags if name not in unknown ):
+        ignorebits |= np.uint32( dqflags.pixel[ name ] )
+    # The same "every flag" mask as sidecar's bad_pixel_flags.
+    badbits = np.uint32( 2 ** len( dqflags.pixel ) - 1 ) & ~ignorebits
     return ( np.asarray( flags ) & badbits ) > 0
 
 
-def interpolate_over_bad_pixels(data, dataflags):
+def dq_aperture_stats( data, noise, flags, x, y, flag_radius, ignore_flags ):
+    """Summarize the DQ flags and unusable pixels around a position on one image.
+
+    The summaries are the same as sidecar's per-source flag columns:
+    they are made over the pixels of the image whose centers are within
+    flag_radius of ( x, y ).  Near the edge of the image, only the part
+    of that circle on the image counts.
+
+    Parameters
+    ----------
+      data: np.array
+        The image data, before bad pixels are filled.
+
+      noise: np.array or None
+        The image noise.  If None, only the data are checked for
+        unusable pixels.
+
+      flags: np.array of int
+        The DQ flags array of the image.
+
+      x, y: float
+        0-based pixel position of the object on the image.  Pixel i
+        covers i - 0.5 to i + 0.5, so the image covers -0.5 to
+        nx - 0.5 (and -0.5 to ny - 0.5).
+
+      flag_radius: float
+        Radius, in pixels, of the circle the summaries are made over.
+
+      ignore_flags: list of str
+        Names of the DQ flags that don't make a pixel bad; see bad_flags().
+
+    Returns
+    -------
+      stats: dict
+        Keys DQ_STATS_KEYS.  The values are whole numbers, stored as
+        floats so that they can be NaN:
+        * 'flags_center': the flags of the pixel holding ( x, y ),
+          pixel floor( x + 0.5 ), floor( y + 0.5 ), as in get_psf()
+        * 'flags_or': the bitwise OR of the flags in the circle
+        * 'flags_npix_any': the number of pixels with any flag set
+        * 'flags_npix_bad': the number of pixels that bad_flags() calls bad
+        * 'flags_npix': the number of pixels of the image in the circle
+        * 'npix_nonfinite': the number of pixels whose data are not
+          finite or whose noise (if given) is not finite and positive
+        All are NaN if ( x, y ) is not on the image (or is not finite):
+        then nothing was measured.
+
+    """
+    flags = np.asarray( flags )
+    ny, nx = flags.shape
+    on_image = ( np.isfinite( x ) and np.isfinite( y )
+                 and -0.5 <= x < nx - 0.5 and -0.5 <= y < ny - 0.5 )
+    if not on_image:
+        return { key: np.nan for key in DQ_STATS_KEYS }
+
+    aper = CircularAperture( ( x, y ), flag_radius ).to_mask( method='center' )
+    # Pixels of the circle that are on the image; the cutout pads the rest.
+    use = ( aper.data > 0 ) & aper.cutout( np.ones( flags.shape, dtype=bool ), fill_value=False )
+    vals = aper.cutout( flags, fill_value=0 )[ use ].astype( np.int64 )
+    data_cut = aper.cutout( np.asarray( data ), fill_value=0. )[ use ].astype( float )
+    unusable = ~np.isfinite( data_cut )
+    if noise is not None:
+        noise_cut = aper.cutout( np.asarray( noise ), fill_value=1. )[ use ].astype( float )
+        unusable |= ~( np.isfinite( noise_cut ) & ( noise_cut > 0 ) )
+    ix, iy = int( np.floor( x + 0.5 ) ), int( np.floor( y + 0.5 ) )
+    return { 'flags_center': float( flags[ iy, ix ] ),
+             'flags_or': float( np.bitwise_or.reduce( vals ) ),
+             'flags_npix_any': float( np.count_nonzero( vals ) ),
+             'flags_npix_bad': float( bad_flags( vals, ignore_flags ).sum() ),
+             'flags_npix': float( vals.size ),
+             'npix_nonfinite': float( unusable.sum() ) }
+
+
+def dq_flagged( sci_npix_bad, templ_npix_bad, flag_npix_max ):
+    """Decide whether a science/template pair has too many bad pixels at the object.
+
+    Parameters
+    ----------
+      sci_npix_bad, templ_npix_bad: float
+        flags_npix_bad from dq_aperture_stats() for the science and the
+        template image; NaN means the object was not measured.
+
+      flag_npix_max: int
+        The most bad pixels either image may have.
+
+    Returns
+    -------
+      bool
+        True if either image has more than flag_npix_max bad pixels, or
+        was not measured.
+
+    """
+    return any( np.isnan( npix ) or npix > flag_npix_max for npix in ( sci_npix_bad, templ_npix_bad ) )
+
+
+def interpolate_over_bad_pixels(data, dataflags, ignore_flags):
     """Interpolate over bad pixels in an image.
 
     NOTE: This is stolen from sidecar, and is written by WMWV. Lauren modified it.
@@ -52,8 +167,8 @@ def interpolate_over_bad_pixels(data, dataflags):
         Input data array.
     dataflags : ndarray
         Input flags array.
-    bad_pixel_flags : int, optional
-        Bitwise combination of DQ flags used to identify bad pixels.
+    ignore_flags : list of str
+        Names of the DQ flags that don't make a pixel bad; see bad_flags().
 
     Returns
     -------
@@ -65,13 +180,13 @@ def interpolate_over_bad_pixels(data, dataflags):
 
     Notes
     -----
-    This function identifies bad pixels based on the provided `bad_pixel_flags`
+    This function identifies bad pixels based on the provided `ignore_flags`
     and performs interpolation to fill in those pixels.
     The interpolation method can be simple (e.g., nearest neighbor) or more sophisticated
     (e.g., using neighboring pixel values), depending on the implementation.
     """
     # Create a mask of bad pixels based on the flags
-    bad_mask = np.isnan(data) | bad_flags(dataflags)
+    bad_mask = np.isnan(data) | bad_flags(dataflags, ignore_flags)
     good_pixels = ~bad_mask
 
     interpolated_data = data.copy()
@@ -86,7 +201,7 @@ def interpolate_over_bad_pixels(data, dataflags):
     return interpolated_data, bad_mask
 
 
-def sky_subtract( img, temp_dir=None,
+def sky_subtract( img, ignore_flags, temp_dir=None,
                   nonlinear_threshold=1000,
                   footprint_radius=10,
                   mask_radius=5,
@@ -99,6 +214,10 @@ def sky_subtract( img, temp_dir=None,
     ----------
       img: snappl.image.Image
         Original image.
+
+      ignore_flags: list of str
+        Names of the DQ flags that don't make a pixel bad; see
+        bad_flags().  Bad pixels are filled before sky subtraction.
 
       temp_dir: Path, default None
         Already-existing directory where we can write a temporary file.
@@ -185,7 +304,7 @@ def sky_subtract( img, temp_dir=None,
 
     SNLogger.debug( "Interpolate over bad pixels...")
     # NOTE: Make interp_mask do something at a later time.
-    interp_data, _ = interpolate_over_bad_pixels(img.data, origimg.flags)
+    interp_data, _ = interpolate_over_bad_pixels(img.data, origimg.flags, ignore_flags)
 
     SNLogger.debug( "Beginning sky subtraction..." )
     # We should talk about where radius_cut_detmask should go now that I have gotten
@@ -219,7 +338,7 @@ def sky_subtract( img, temp_dir=None,
     #   keeps those wings out of the fit; mask_dq_cores also removes the DQ-interpolated pixels of bright sources.
     if mask_dq_cores:
         bright = sky_subtracted_data > mask_dq_cores_nsig * rms
-        mask = mask | ( bad_flags( origimg.flags ) & bright )
+        mask = mask | ( bad_flags( origimg.flags, ignore_flags ) & bright )
     # Grow individual pixels by mask_radius
     mask_footprint = circular_footprint(radius=mask_radius)
     # FFT convolution gives the same mask as a direct convolution, and its run time doesn't grow with

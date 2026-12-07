@@ -39,8 +39,10 @@ def _grid( n, amp=300., start=60., step=40. ):
 
 def _zp_kwargs( config ):
     zp = config.value( 'photometry.phrosty.zeropoint' )
-    return { k: zp[k] for k in [ 'edge_border', 'dq_halfwidth', 'sky_annulus', 'aperture_radius',
-                                 'aperture_corr_radius', 'nstars_max' ] }
+    kwargs = { k: zp[k] for k in [ 'edge_border', 'dq_halfwidth', 'sky_annulus', 'aperture_radius',
+                                   'aperture_corr_radius', 'nstars_max' ] }
+    kwargs['ignore_flags'] = config.value( 'photometry.phrosty.dq.ignore_flags' )
+    return kwargs
 
 
 @pytest.fixture

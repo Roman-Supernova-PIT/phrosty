@@ -87,7 +87,8 @@ def find_stars( data, star_selection, daostarfinder ):
 
 
 def zeropoint_stars( data, flags, wcs, star_selection, daostarfinder,
-                     edge_border, dq_halfwidth, sky_annulus, aperture_radius, aperture_corr_radius, nstars_max ):
+                     edge_border, dq_halfwidth, ignore_flags, sky_annulus, aperture_radius, aperture_corr_radius,
+                     nstars_max ):
     """Find isolated, DQ-clean, unsaturated stars on one image and measure their fluxes.
 
     Each flux is the sky-subtracted flux in an aperture of radius
@@ -119,6 +120,10 @@ def zeropoint_stars( data, flags, wcs, star_selection, daostarfinder,
         Stars with a DQ-flagged pixel within this many pixels (a square
         box) of their center are left out.
 
+      ignore_flags: list of str
+        Names of the DQ flags that don't make a pixel bad; see
+        phrosty.imagesubtraction.bad_flags().
+
       sky_annulus: list of (float, float)
         Inner and outer radius, in pixels, of the sky annulus.
 
@@ -142,7 +147,7 @@ def zeropoint_stars( data, flags, wcs, star_selection, daostarfinder,
 
     """
     data = np.asarray( data, float )
-    bad_pix = bad_flags( flags )
+    bad_pix = bad_flags( flags, ignore_flags )
     ny, nx = data.shape
     stars, _, bkg_std = find_stars( data, star_selection, daostarfinder )
 

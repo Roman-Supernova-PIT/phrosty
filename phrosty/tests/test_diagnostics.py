@@ -66,6 +66,7 @@ def health_kwargs( config ):
                                      'sky_npix_min', 'aperture_radius', 'nstars_max' ] }
     kwargs['star_selection'] = config.value( 'photometry.phrosty.star_selection' )
     kwargs['daostarfinder'] = config.value( 'photometry.phrosty.daostarfinder' )
+    kwargs['ignore_flags'] = config.value( 'photometry.phrosty.dq.ignore_flags' )
     return kwargs
 
 
