@@ -24,6 +24,7 @@ photometry:
     sfft:
       radius_cut_detmask: 2
       kerpolyorder: 2
+      sfft_kwargs: {GKerHW: 2}
       satmask_radius: 21
       mask_dq_cores: true
       mask_dq_cores_nsig: 20.0

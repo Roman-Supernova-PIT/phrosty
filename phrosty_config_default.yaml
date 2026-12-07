@@ -17,9 +17,9 @@ photometry:
     sfft:
       radius_cut_detmask: 2
       kerpolyorder: 2
-      # Extra keyword arguments for sfft's SpaceSFFT_Flow, e.g. {GKerHW: 2}.
-      # Empty means SFFT's own defaults.
-      sfft_kwargs: {}
+      # Extra keyword arguments for sfft's SpaceSFFT_Flow.  GKerHW is the matching kernel's half-width in
+      # pixels (SFFT's own default is 9).  Empty means SFFT's own defaults.
+      sfft_kwargs: {GKerHW: 2}
       # Radius (px) by which pixels above the non-linear threshold are grown before they are removed from the
       # kernel-fit mask.  About the PSF stamp half-width plus the kernel half-width keeps the corrupted wings of
       # saturated stars out of SFFT's photometric-ratio fit.  (phrosty used 5 before this was a setting.)
