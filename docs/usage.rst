@@ -587,7 +587,7 @@ These choose the stars for both the zeropoint check and the subtraction health c
 
 DAOStarFinder settings:
 
-* ``photometry.phrosty.daostarfinder`` is a dictionary of keyword arguments for photutils' `DAOStarFinder <https://photutils.readthedocs.io/en/stable/api/photutils.detection.DAOStarFinder.html>`__, which finds the stars. The defaults are ``fwhm: 2.0``, ``sharplo: 0.2``, ``sharphi: 1.0``, ``roundlo: -0.5``, ``roundhi: 0.5`` and ``exclude_border: true``. Don't set ``threshold`` here; it is ``star_selection.detect_threshold_nsig`` times the background standard deviation.
+* ``photometry.phrosty.daostarfinder`` is a dictionary of keyword arguments for photutils' `DAOStarFinder <https://photutils.readthedocs.io/en/stable/api/photutils.detection.DAOStarFinder.html>`__, which finds the stars. The defaults are ``fwhm: 2.0``, ``sharpness_range: [0.2, 1.0]``, ``roundness_range: [-0.5, 0.5]`` and ``exclude_border: true``. ``phrosty`` needs photutils 3.0 or newer, which has these argument names. Don't set ``threshold`` here; it is ``star_selection.detect_threshold_nsig`` times the background standard deviation.
 
 Input lists for science and template images
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

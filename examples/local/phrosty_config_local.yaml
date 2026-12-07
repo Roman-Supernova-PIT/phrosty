@@ -64,10 +64,8 @@ photometry:
 
     daostarfinder:
       fwhm: 2.0
-      sharplo: 0.2
-      sharphi: 1.0
-      roundlo: -0.5
-      roundhi: 0.5
+      sharpness_range: [0.2, 1.0]
+      roundness_range: [-0.5, 0.5]
       exclude_border: true
 
     psf:
