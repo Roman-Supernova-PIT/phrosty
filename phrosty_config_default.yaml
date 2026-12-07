@@ -44,6 +44,8 @@ photometry:
       sky_annulus: [12, 20]
       aperture_radius: 4
       aperture_corr_radius: 8
+      # Most stars used per image, brightest first; null means all the usable stars.
+      nstars_max: null
       # Matching stars between images: within match_radius_arcsec, over up to n_passes passes; two images
       # are tied only with at least nmatch_min matched stars (fewer flags the image); flux ratios more than
       # ratio_clip (in natural log) from the median are left out.
@@ -65,6 +67,8 @@ photometry:
       sky_annulus: [15, 25]
       sky_npix_min: 20
       aperture_radius: 5
+      # Most stars used per science/template pair, brightest first.
+      nstars_max: 80
 
     # How isolated, unsaturated field stars are picked, for the zeropoint check and the subtraction health check.
     star_selection:
@@ -76,8 +80,6 @@ photometry:
       bright_enough: 50.0
       # Fewest usable stars needed for a result.
       nstars_min: 5
-      # Most stars used, brightest first.
-      nstars_max: 80
       # Stars with another star closer than this (px) are left out.
       isolation_radius: 15
       # The background is estimated from the middle of the image, leaving out bkg_stats_border (a fraction)

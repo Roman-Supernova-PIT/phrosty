@@ -823,7 +823,8 @@ class Pipeline:
                                                     dq_halfwidth=zp_cfg['dq_halfwidth'],
                                                     sky_annulus=zp_cfg['sky_annulus'],
                                                     aperture_radius=zp_cfg['aperture_radius'],
-                                                    aperture_corr_radius=zp_cfg['aperture_corr_radius'] )
+                                                    aperture_corr_radius=zp_cfg['aperture_corr_radius'],
+                                                    nstars_max=zp_cfg['nstars_max'] )
             except Exception as e:
                 SNLogger.error( f'Star zeropoint failure on {pimg.image.path}: {e}.' )
                 if not self.catchfailures:
@@ -882,7 +883,8 @@ class Pipeline:
                                    dq_halfwidth=diag_cfg['dq_halfwidth'],
                                    sky_annulus=diag_cfg['sky_annulus'],
                                    sky_npix_min=diag_cfg['sky_npix_min'],
-                                   aperture_radius=diag_cfg['aperture_radius'] )
+                                   aperture_radius=diag_cfg['aperture_radius'],
+                                   nstars_max=diag_cfg['nstars_max'] )
 
     def phot_at_coords( self, img, psf, pxcoords=(50, 50), ap_r=3, fitcoords=None ):
         """Do photometry at forced set of pixel coordinates.

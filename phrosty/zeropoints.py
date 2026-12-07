@@ -59,7 +59,7 @@ def find_stars( data, star_selection, daostarfinder ):
 
 
 def zeropoint_stars( data, flags, wcs, star_selection, daostarfinder,
-                     edge_border, dq_halfwidth, sky_annulus, aperture_radius, aperture_corr_radius ):
+                     edge_border, dq_halfwidth, sky_annulus, aperture_radius, aperture_corr_radius, nstars_max ):
     """Find isolated, DQ-clean, unsaturated stars on one image and measure their fluxes.
 
     Each flux is the sky-subtracted flux in an aperture of radius
@@ -101,11 +101,15 @@ def zeropoint_stars( data, flags, wcs, star_selection, daostarfinder,
         Radius, in pixels, of the larger aperture used for the aperture
         correction.
 
+      nstars_max: int or None
+        Use at most this many stars, brightest first.  None means no
+        limit.
+
     Returns
     -------
       np.array of shape (N, 3)
         One row per star, brightest first: ra and dec in degrees, and
-        flux.  At most star_selection['nstars_max'] rows; no rows if
+        flux.  At most nstars_max rows; no rows if
         fewer than star_selection['nstars_min'] usable stars are found.
 
     """
@@ -135,7 +139,7 @@ def zeropoint_stars( data, flags, wcs, star_selection, daostarfinder,
                                         method='exact' )['aperture_sum'].value
                    - sky * np.pi * aperture_corr_radius**2 )
     good = np.flatnonzero( ( flux_small > star_selection['bright_enough'] * bkg_std )
-                           & ( flux_large > 0 ) )[:star_selection['nstars_max']]
+                           & ( flux_large > 0 ) )[:nstars_max]
     if len( good ) < star_selection['nstars_min']:
         return np.zeros( ( 0, 3 ) )
     aperture_corr = float( np.median( ( flux_large / flux_small )[good] ) )

@@ -63,7 +63,7 @@ def _sfftifier( stars, resid_frac=0., coverage=None, transpose=False, seed=42 ):
 def health_kwargs( config ):
     diag = config.value( 'photometry.phrosty.diagnostics' )
     kwargs = { k: diag[k] for k in [ 'edge_border', 'coverage_halfwidth', 'dq_halfwidth', 'sky_annulus',
-                                     'sky_npix_min', 'aperture_radius' ] }
+                                     'sky_npix_min', 'aperture_radius', 'nstars_max' ] }
     kwargs['star_selection'] = config.value( 'photometry.phrosty.star_selection' )
     kwargs['daostarfinder'] = config.value( 'photometry.phrosty.daostarfinder' )
     return kwargs
@@ -97,7 +97,7 @@ def test_residual_left_in_difference( health_kwargs ):
 
 
 def test_nstars_max( health_kwargs ):
-    health_kwargs['star_selection'] = dict( health_kwargs['star_selection'], nstars_max=7 )
+    health_kwargs['nstars_max'] = 7
     res = _run( _sfftifier( _grid( 20 ) ), health_kwargs )
     assert res['n_check_stars'] == 7
 

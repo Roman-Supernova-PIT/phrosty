@@ -33,6 +33,7 @@ photometry:
       sky_annulus: [12, 20]
       aperture_radius: 4
       aperture_corr_radius: 8
+      nstars_max: null
       match_radius_arcsec: 0.25
       n_passes: 3
       nmatch_min: 8
@@ -46,13 +47,13 @@ photometry:
       sky_annulus: [15, 25]
       sky_npix_min: 20
       aperture_radius: 5
+      nstars_max: 80
 
     star_selection:
       detect_threshold_nsig: 30.0
       saturation_max: 500.0
       bright_enough: 50.0
       nstars_min: 5
-      nstars_max: 80
       isolation_radius: 15
       bkg_stats_border: 0.125
       bkg_stats_step: 4

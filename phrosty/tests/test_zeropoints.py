@@ -40,7 +40,7 @@ def _grid( n, amp=300., start=60., step=40. ):
 def _zp_kwargs( config ):
     zp = config.value( 'photometry.phrosty.zeropoint' )
     return { k: zp[k] for k in [ 'edge_border', 'dq_halfwidth', 'sky_annulus', 'aperture_radius',
-                                 'aperture_corr_radius' ] }
+                                 'aperture_corr_radius', 'nstars_max' ] }
 
 
 @pytest.fixture
@@ -121,13 +121,24 @@ def test_zeropoint_stars_nstars_min( config, star_selection, daostarfinder ):
 def test_zeropoint_stars_nstars_max( config, star_selection, daostarfinder ):
     # Amplitudes 30 apart, so the noise can't change which stars are brightest.
     stars = [ ( x, y, 150. + 30. * i ) for i, ( x, y, _ ) in enumerate( _grid( 10 ) ) ]
-    star_selection = dict( star_selection, nstars_max=3, nstars_min=1 )
+    star_selection = dict( star_selection, nstars_min=1 )
     cat = zeropoint_stars( _image( stars ), np.zeros( ( _NPIX, _NPIX ), dtype=np.uint32 ), _wcs(),
-                           star_selection, daostarfinder, **_zp_kwargs( config ) )
+                           star_selection, daostarfinder, **dict( _zp_kwargs( config ), nstars_max=3 ) )
 
     # The three brightest stars are the last three in the grid.
     expected = sorted( 2 * np.pi * _SIGMA**2 * s[2] for s in stars[-3:] )
     assert sorted( cat[:, 2] ) == pytest.approx( expected, rel=0.02 )
+
+
+def test_zeropoint_stars_no_limit_by_default( config, star_selection, daostarfinder ):
+    # The zeropoint uses every usable star by default (zeropoint.nstars_max is null), even more than the
+    #   health check's limit.
+    assert config.value( 'photometry.phrosty.zeropoint.nstars_max' ) is None
+    stars = _grid( 100 )
+    assert len( stars ) > config.value( 'photometry.phrosty.diagnostics.nstars_max' )
+    cat = zeropoint_stars( _image( stars ), np.zeros( ( _NPIX, _NPIX ), dtype=np.uint32 ), _wcs(),
+                           star_selection, daostarfinder, **_zp_kwargs( config ) )
+    assert len( cat ) == len( stars )
 
 
 # ----------------------------------------------------------------------------------------------------

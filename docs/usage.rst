@@ -553,6 +553,7 @@ Zeropoint settings:
 * ``photometry.phrosty.zeropoint.sky_annulus`` is the inner and outer radius, in pixels, of the sky annulus. The default is ``[12, 20]``.
 * ``photometry.phrosty.zeropoint.aperture_radius`` is the radius, in pixels, of the flux aperture. The default is 4.
 * ``photometry.phrosty.zeropoint.aperture_corr_radius`` is the radius, in pixels, of the larger aperture used for the aperture correction: the median ratio of the fluxes in the two apertures. The default is 8.
+* ``photometry.phrosty.zeropoint.nstars_max`` is the most stars used per image, brightest first. The default is ``null``, which uses all the usable stars.
 * ``photometry.phrosty.zeropoint.match_radius_arcsec``: stars on two images match if they are closer than this on the sky, in arcseconds. The default is 0.25.
 * ``photometry.phrosty.zeropoint.n_passes`` is the most passes over the images when tying images through others. The default is 3.
 * ``photometry.phrosty.zeropoint.nmatch_min`` is the fewest matched stars needed to tie two images. An image with fewer gets ``zp_flag``. The default is 8.
@@ -571,6 +572,7 @@ After each subtraction, ``phrosty`` can check it against isolated, unsaturated s
 * ``photometry.phrosty.diagnostics.sky_annulus`` is the inner and outer radius, in pixels, of the sky annulus. The default is ``[15, 25]``.
 * ``photometry.phrosty.diagnostics.sky_npix_min``: with no more than this many sky pixels, the sky is taken as 0. The default is 20.
 * ``photometry.phrosty.diagnostics.aperture_radius`` is the radius, in pixels, of the flux aperture. The default is 5.
+* ``photometry.phrosty.diagnostics.nstars_max`` is the most stars used per science/template pair, brightest first. The default is 80.
 
 Star selection settings:
 
@@ -580,7 +582,6 @@ These choose the stars for both the zeropoint check and the subtraction health c
 * ``photometry.phrosty.star_selection.saturation_max``: stars with a higher peak are left out, as they may be non-linear. The default is 500.
 * ``photometry.phrosty.star_selection.bright_enough``: a star is used only if its aperture flux is more than this many background standard deviations. The default is 50.
 * ``photometry.phrosty.star_selection.nstars_min`` is the fewest usable stars needed for a result. With fewer, an image gets no zeropoint correction, and the health check's ``star_ratio`` and ``star_resid`` are NaN. The default is 5.
-* ``photometry.phrosty.star_selection.nstars_max`` is the most stars used, brightest first. The default is 80.
 * ``photometry.phrosty.star_selection.isolation_radius``: stars with another star closer than this, in pixels, are left out. The default is 15.
 * ``photometry.phrosty.star_selection.bkg_stats_border``, ``bkg_stats_step`` and ``bkg_stats_sigma``: the background is estimated from the middle of the image, leaving out ``bkg_stats_border`` (a fraction) of each side and using every ``bkg_stats_step``-th pixel, sigma-clipped at ``bkg_stats_sigma``. The defaults are 0.125, 4 and 3.
 

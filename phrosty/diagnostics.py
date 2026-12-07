@@ -12,7 +12,7 @@ from snappl.logger import SNLogger
 
 def subtraction_health( sfftifier, sci_flags, sci_wcs, templ_flags, templ_wcs, star_selection, daostarfinder,
                         edge_border, coverage_halfwidth, dq_halfwidth, sky_annulus, sky_npix_min,
-                        aperture_radius ):
+                        aperture_radius, nstars_max ):
     """Check the subtraction's photometric ratio against isolated, unsaturated stars.
 
     Works on SFFT's own arrays, which share one internal frame: the
@@ -21,7 +21,7 @@ def subtraction_health( sfftifier, sci_flags, sci_wcs, templ_flags, templ_wcs, s
     before decorrelation (PixA_DIFF).  Stars with DQ-flagged pixels
     near their center in either image are left out, because their
     science/template ratio is corrupted.  Uses at most
-    star_selection['nstars_max'] stars, brightest first.
+    nstars_max stars, brightest first.
 
     Parameters
     ----------
@@ -61,6 +61,9 @@ def subtraction_health( sfftifier, sci_flags, sci_wcs, templ_flags, templ_wcs, s
 
       aperture_radius: float
         Radius, in pixels, of the flux aperture.
+
+      nstars_max: int
+        Use at most this many stars, brightest first.
 
     Returns
     -------
@@ -124,7 +127,7 @@ def subtraction_health( sfftifier, sci_flags, sci_wcs, templ_flags, templ_wcs, s
 
     ratios, resids = [], []
     for x, y, _peak in stars:
-        if len( ratios ) >= star_selection['nstars_max']:
+        if len( ratios ) >= nstars_max:
             break
         if usable( x, y ):
             flux_sci = aperture_flux( conv_sci, x, y )
