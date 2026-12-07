@@ -546,7 +546,7 @@ Zeropoint settings:
 ``phrosty`` can check each exposure's header zeropoint against field stars. It finds isolated, unsaturated, DQ-clean stars on every image (see the star selection settings below), measures their fluxes in an aperture with an aperture correction, and matches them on the sky to the stars of an image that is already calibrated. The first science image is the reference; an image that doesn't overlap it enough is tied through another image that is already calibrated. The ratio of a star's fluxes on two images, with their header zeropoints, gives the correction to the header zeropoint. The corrections are then shifted so that their median over the science images is 0, so the header zeropoints together still set the absolute scale.
 
 * ``photometry.phrosty.zeropoint.star_check`` toggles the check. The default is ``true``. The results go in the ``zpt_header``, ``dzp_star``, ``n_zp_stars`` and ``zp_flag`` columns of the light curve (see below).
-* ``photometry.phrosty.zeropoint.star_calibrate`` toggles using the corrected zeropoint for the light curve's ``zpt``. The default is ``false``, which uses the header zeropoint.
+* ``photometry.phrosty.zeropoint.star_calibrate`` toggles using the corrected zeropoint for the light curve's ``raw_zpt``, which is the zeropoint used to convert the fluxes to nJy (see the light-curve columns below). The default is ``false``, which uses the header zeropoint.
 * ``photometry.phrosty.zeropoint.flag_mag`` sets ``zp_flag`` for an exposure whose correction is larger than this, in magnitudes. The default is 0.03.
 * ``photometry.phrosty.zeropoint.edge_border``: stars closer than this many pixels to the image edge are left out. The default is 30.
 * ``photometry.phrosty.zeropoint.dq_halfwidth``: stars with a DQ-flagged pixel within this many pixels of their center (a square box) are left out. The default is 5.
@@ -614,12 +614,20 @@ The output files, which will be named like ``[observation_id]/[a bunch of random
   from astropy.table import Table
   lc = Table.read('40753b1b-9248-4e58-a625-a9354dac18aa_R062.pq', format='parquet')
 
-Each row is one science/template pair: the photometry of the object on the difference image made from that pair. The columns in the output ``pq`` files are:
+Each row is one science/template pair: the photometry of the object on the difference image made from that pair.
+
+All images are brought to a common zeropoint of 31.4, so ``flux``, ``flux_err`` and ``aperture_sum`` are in nJy (nanojansky), the flux unit that LSST also uses, and can be compared directly between images. The conversion from the image's own units is ``flux_nJy = flux_DN/s * 10**( -0.4 * ( raw_zpt - 31.4 ) )``, where ``raw_zpt`` is the science image's zeropoint (see below). The same measurements on the image's own zeropoint, in DN/s, are kept in the ``raw_`` columns.
+
+.. note::
+
+   ``snappl``'s ``Lightcurve`` still labels the ``flux`` and ``flux_err`` columns with the unit ``count / s`` (DN/s), and the SN PIT light-curve definition gives that unit too. In ``phrosty``'s light curves these columns are in nJy whatever their unit label says; the DN/s values are in ``raw_flux`` and ``raw_flux_err``.
+
+The columns in the output ``pq`` files are:
 
 * ``mjd``: the MJD of the science image, in days.
-* ``flux``: the flux of the object from PSF fitting on the difference image, at the object's position (forced photometry), in DN/s. With ``photometry.phrosty.psf.phase_correct``, the fit uses the phase-corrected PSF on the full difference image; otherwise it uses the decorrelated PSF on the difference image stamp.
-* ``flux_err``: the uncertainty on ``flux``, in DN/s.
-* ``zpt``: the zeropoint, so that the AB magnitude of the object is ``-2.5 log10( flux ) + zpt``. It is the science image's header zeropoint at the object's position (``zpt_header``), plus ``dzp_star`` with ``photometry.phrosty.zeropoint.star_calibrate``.
+* ``flux``: the flux of the object from PSF fitting on the difference image, at the object's position (forced photometry), in nJy. With ``photometry.phrosty.psf.phase_correct``, the fit uses the phase-corrected PSF on the full difference image; otherwise it uses the decorrelated PSF on the difference image stamp.
+* ``flux_err``: the uncertainty on ``flux``, in nJy.
+* ``zpt``: the zeropoint, so that the AB magnitude of the object is ``-2.5 log10( flux ) + zpt``. Because ``flux`` is in nJy, it is always 31.4. The science image's own zeropoint is in ``raw_zpt``.
 * ``NEA``: the noise-equivalent area of the PSF, in pixels\ :sup:`2`. ``phrosty`` doesn't fill this in yet, so it is always NaN.
 * ``sky_rms``: the median sky RMS of the science image from sky subtraction, in DN/s.
 * ``observation_id``: the observation ID of the science image.
@@ -629,10 +637,14 @@ Each row is one science/template pair: the photometry of the object on the diffe
 * ``science_id``, ``template_id``: the IDs of the science and template images.
 * ``template_observation_id``: the observation ID of the template image.
 * ``template_sca``: the detector (SCA) of the template image.
-* ``aperture_sum``: the flux of the object in a 3 pixel radius aperture on the difference image, after background subtraction, in DN/s.
-* ``mag``: the instrumental magnitude ``-2.5 log10( flux )``, without the zeropoint. It is NaN if ``flux`` is negative.
-* ``mag_err``: the uncertainty on ``mag``.
-* ``success``: ``true`` if the photometry for this pair worked. If it is ``false``, the photometry columns are NaN.
+* ``aperture_sum``: the flux of the object in a 3 pixel radius aperture on the difference image, after background subtraction, in nJy.
+* ``mag``: the AB magnitude ``-2.5 log10( flux ) + zpt``, which is the same as ``raw_mag + raw_zpt``. It is NaN if ``flux`` is negative.
+* ``mag_err``: the uncertainty on ``mag``. It is also the uncertainty on ``raw_mag``, because adding a zeropoint doesn't change the uncertainty of a magnitude.
+* ``raw_flux``: the same measurement as ``flux``, on the science image's own zeropoint ``raw_zpt``, in DN/s.
+* ``raw_flux_err``: the uncertainty on ``raw_flux``, in DN/s.
+* ``raw_zpt``: the zeropoint of the science image at the object's position, so that the AB magnitude is ``-2.5 log10( raw_flux ) + raw_zpt``. It is the header zeropoint (``zpt_header``), plus ``dzp_star`` with ``photometry.phrosty.zeropoint.star_calibrate``. This is the zeropoint used to convert the fluxes to nJy.
+* ``raw_aperture_sum``: the same measurement as ``aperture_sum``, in DN/s.
+* ``raw_mag``: the instrumental magnitude ``-2.5 log10( raw_flux )``, without the zeropoint. It is NaN if ``raw_flux`` is negative.
 * ``phase_correct``: whether this point was measured with the phase-corrected PSF (see ``photometry.phrosty.psf.phase_correct``). It is ``false`` if the setting is off, or if making that PSF failed.
 * ``kernel_sum``: the sum of SFFT's matching kernel, the science/template photometric ratio that the subtraction used.
 * ``star_ratio``: the median science/template flux ratio of the check stars. It should be close to ``kernel_sum``.
@@ -642,6 +654,7 @@ Each row is one science/template pair: the photometry of the object on the diffe
 * ``dzp_star``: the star-based correction to the header zeropoint, in magnitudes.
 * ``n_zp_stars``: the number of stars the zeropoint correction is based on.
 * ``zp_flag``: ``true`` if the correction is larger than ``photometry.phrosty.zeropoint.flag_mag``, if too few stars matched, or if the image couldn't be checked.
+* ``success``: ``true`` if the photometry for this pair worked. If it is ``false``, the photometry columns are NaN.
 
 The health check columns (``kernel_sum``, ``star_ratio``, ``star_resid``) are NaN, and ``n_check_stars`` is 0, if ``photometry.phrosty.diagnostics.health_check`` is off. The zeropoint columns hold no correction (``dzp_star`` 0, ``n_zp_stars`` 0, ``zp_flag`` ``false``) if ``photometry.phrosty.zeropoint.star_check`` is off.
 

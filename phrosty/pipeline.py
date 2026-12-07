@@ -25,7 +25,7 @@ import phrosty
 from phrosty.diagnostics import subtraction_health
 from phrosty.imagesubtraction import interpolate_over_bad_pixels, sky_subtract, stampmaker
 from phrosty.utils import ImageLookupError, band_aliases, map_band, managed_pool, rss_report
-from phrosty.zeropoints import star_zeropoints, zeropoint_stars
+from phrosty.zeropoints import NJY_ZEROPOINT, star_zeropoints, to_njy, zeropoint_stars
 from sfft.SpaceSFFTFlow import SpaceSFFT_Flow
 from snappl.dbclient import SNPITDBClient
 from snappl.diaobject import DiaObject
@@ -913,11 +913,11 @@ class Pipeline:
         -------
           results: dict
             Keys and values are:
-            * 'aperture_sum': flux in aperture of radius ap_r
-            * 'flux_fit': flux from PSF photometry
-            * 'flux_fit_err': uncertainty on flux_fit
-            * 'mag_fit': instrumental magnitude (i.e. no zeropoint) from flux_fit
-            * 'mag_fit_err': uncertainty on mag_fit
+            * 'raw_aperture_sum': flux in aperture of radius ap_r, in the image's units
+            * 'raw_flux': flux from PSF photometry, in the image's units
+            * 'raw_flux_err': uncertainty on raw_flux
+            * 'raw_mag': instrumental magnitude (i.e. no zeropoint) from raw_flux
+            * 'mag_err': uncertainty on raw_mag
 
             All values are floats.
 
@@ -943,16 +943,16 @@ class Pipeline:
         # Debug LNA 20251202
         # self.resid_img = resid_img
 
-        flux = final['flux_fit'][0]
-        flux_err = final['flux_err'][0]
-        mag = -2.5 * np.log10(final["flux_fit"][0])
+        raw_flux = final['flux_fit'][0]
+        raw_flux_err = final['flux_err'][0]
+        raw_mag = -2.5 * np.log10(final["flux_fit"][0])
         mag_err = (2.5 / np.log(10)) * np.abs(final["flux_err"][0] / final["flux_fit"][0])
 
         results_dict = {
-                        'flux': flux,
-                        'flux_err': flux_err,
-                        'aperture_sum': init['flux_init'][0],  # Has to be renamed and named back because photutils.
-                        'mag': mag,
+                        'raw_flux': raw_flux,
+                        'raw_flux_err': raw_flux_err,
+                        'raw_aperture_sum': init['flux_init'][0],  # Has to be renamed and named back because photutils.
+                        'raw_mag': raw_mag,
                         'mag_err': mag_err
                         }
 
@@ -977,10 +977,11 @@ class Pipeline:
         Returns
         -------
           results_dict: dict
-            Dictionary with keys sci_name, templ_name, success, ra,
-            dec, mjd, band, observation_id, sca, template_observation_id,
-            template_sca, zpt, aperture_sum, flux_fit, flux_fit_err,
-            mag_fit, and mag_fit_err.
+            Dictionary with the light-curve columns of one
+            science/template pair (see make_lightcurve()).  flux,
+            flux_err and aperture_sum are in nJy, zpt is NJY_ZEROPOINT,
+            and the raw_ columns hold the values on the image's own
+            zeropoint raw_zpt.
 
         """
 
@@ -995,7 +996,8 @@ class Pipeline:
                                 'template_observation_id', 'template_sca',
                                 'aperture_sum', 'mag', 'mag_err', 'success',
                                 'phase_correct', 'kernel_sum', 'star_ratio', 'star_resid', 'n_check_stars',
-                                'zpt_header', 'dzp_star', 'n_zp_stars', 'zp_flag']
+                                'zpt_header', 'dzp_star', 'n_zp_stars', 'zp_flag',
+                                'raw_flux', 'raw_flux_err', 'raw_zpt', 'raw_aperture_sum', 'raw_mag']
 
         results_keys = req_results_keys + phrosty_results_keys
         results_dict = {key: np.nan for key in results_keys}
@@ -1076,9 +1078,16 @@ class Pipeline:
             results_dict['zp_flag'] = sci_image.zp_flag
             # Optionally correct the header zeropoint with the star-based one.
             if self.config.value( 'photometry.phrosty.zeropoint.star_calibrate' ):
-                results_dict['zpt'] = results_dict['zpt_header'] + sci_image.dzp_star
+                results_dict['raw_zpt'] = results_dict['zpt_header'] + sci_image.dzp_star
             else:
-                results_dict['zpt'] = results_dict['zpt_header']
+                results_dict['raw_zpt'] = results_dict['zpt_header']
+            # Report every image on the common zeropoint NJY_ZEROPOINT, so that fluxes are in nJy and
+            # comparable between images; zpt keeps mag_AB = -2.5 log10( flux ) + zpt true.
+            results_dict['flux'] = to_njy( results_dict['raw_flux'], results_dict['raw_zpt'] )
+            results_dict['flux_err'] = to_njy( results_dict['raw_flux_err'], results_dict['raw_zpt'] )
+            results_dict['aperture_sum'] = to_njy( results_dict['raw_aperture_sum'], results_dict['raw_zpt'] )
+            results_dict['mag'] = results_dict['raw_mag'] + results_dict['raw_zpt']
+            results_dict['zpt'] = NJY_ZEROPOINT
             results_dict['success'] = True
             SNLogger.debug( "...make_phot_info_dict done." )
 
@@ -1320,9 +1329,9 @@ class Pipeline:
         self.results_dict = {
             # Required keys in specified order
             'mjd': [],  # Days, float
-            'flux': [],  # DN/s, float
-            'flux_err': [],  # DN/s, float
-            'zpt': [],  # AB mag of object is m = -2.5 * log(flux) + zpt, float
+            'flux': [],  # nJy, float
+            'flux_err': [],  # nJy, float
+            'zpt': [],  # AB mag of object is m = -2.5 * log(flux) + zpt; always NJY_ZEROPOINT, float
             'NEA': [],  # px^2, float
             'sky_rms': [],  # DN/s, float
             'observation_id': [],  # string, temporary name
@@ -1337,10 +1346,15 @@ class Pipeline:
             'template_id': [],
             'template_observation_id': [],
             'template_sca': [],
-            'aperture_sum': [],
-            'mag': [],
-            'mag_err': [],
-            'success': [],
+            'aperture_sum': [],  # nJy
+            'mag': [],  # AB mag
+            'mag_err': [],  # uncertainty on mag and raw_mag
+            # the same measurements on the science image's own zeropoint raw_zpt
+            'raw_flux': [],  # DN/s
+            'raw_flux_err': [],  # DN/s
+            'raw_zpt': [],
+            'raw_aperture_sum': [],  # DN/s
+            'raw_mag': [],  # instrumental mag
             # diagnostics
             'phase_correct': [],
             'kernel_sum': [],
@@ -1351,7 +1365,8 @@ class Pipeline:
             'zpt_header': [],
             'dzp_star': [],
             'n_zp_stars': [],
-            'zp_flag': []
+            'zp_flag': [],
+            'success': []
         }
 
         def log_error( sci_image, templ_image, x ):

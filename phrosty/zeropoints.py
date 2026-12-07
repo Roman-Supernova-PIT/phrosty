@@ -1,4 +1,4 @@
-__all__ = [ 'find_stars', 'zeropoint_stars', 'star_zeropoints' ]
+__all__ = [ 'NJY_ZEROPOINT', 'to_njy', 'find_stars', 'zeropoint_stars', 'star_zeropoints' ]
 
 # IMPORTS Standard:
 from astropy.stats import sigma_clipped_stats
@@ -8,6 +8,34 @@ from photutils.detection import DAOStarFinder
 
 # IMPORTS internal
 from phrosty.imagesubtraction import bad_flags
+
+# The AB zeropoint of a flux in nJy: m_AB = -2.5 log10( flux / nJy ) + 31.4.  This defines the unit of the
+# light curve's flux columns (the same unit LSST uses), so it is a constant, not a setting.
+NJY_ZEROPOINT = 31.4
+
+
+def to_njy( flux, zpt ):
+    """Convert a flux on an image's zeropoint to nJy.
+
+    The flux is scaled to the common zeropoint NJY_ZEROPOINT:
+    flux * 10**( -0.4 * ( zpt - NJY_ZEROPOINT ) ).
+
+    Parameters
+    ----------
+      flux: float or np.array
+        The flux, in the image's units (DN/s).
+
+      zpt: float or np.array
+        The zeropoint of the image, so that the AB magnitude is
+        -2.5 log10( flux ) + zpt.
+
+    Returns
+    -------
+      flux_njy: float or np.array
+        The flux in nJy.  NaN where flux or zpt is NaN.
+
+    """
+    return flux * 10 ** ( -0.4 * ( zpt - NJY_ZEROPOINT ) )
 
 
 def find_stars( data, star_selection, daostarfinder ):

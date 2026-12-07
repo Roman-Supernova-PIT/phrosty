@@ -4,7 +4,7 @@ import pytest
 from astropy.wcs import WCS
 from snappl.wcs import AstropyWCS
 
-from phrosty.zeropoints import find_stars, star_zeropoints, zeropoint_stars
+from phrosty.zeropoints import NJY_ZEROPOINT, find_stars, star_zeropoints, to_njy, zeropoint_stars
 
 # Width (sigma) of the Gaussian test stars, in pixels; this is a FWHM of 2 pixels.
 _SIGMA = 0.85
@@ -223,3 +223,22 @@ def test_star_zeropoints_ratio_clip( zp_kwargs ):
 
     assert corr['B'][0] == pytest.approx( 0.01, abs=1e-6 )
     assert corr['B'][1] == 29                           # the outlier is left out
+
+
+def test_njy_zeropoint():
+    # An AB magnitude of 0 is 3631 Jy, so the nJy zeropoint is 2.5 log10( 3631e9 ).
+    assert NJY_ZEROPOINT == pytest.approx( 2.5 * np.log10( 3631e9 ), abs=0.01 )
+
+
+def test_to_njy():
+    # A star of AB magnitude 21 on an image with zeropoint 26 has 10**( 0.4 * 5 ) = 100 DN/s;
+    #   in nJy it is 10**( 0.4 * ( 31.4 - 21 ) ).
+    assert to_njy( 100., 26. ) == pytest.approx( 10 ** ( 0.4 * ( NJY_ZEROPOINT - 21. ) ), rel=1e-12 )
+    assert to_njy( 5., NJY_ZEROPOINT ) == pytest.approx( 5., rel=1e-12 )
+    # The magnitude is the same on both zeropoints.
+    assert -2.5 * np.log10( to_njy( 100., 26. ) ) + NJY_ZEROPOINT == pytest.approx( -2.5 * np.log10( 100. ) + 26. )
+    # A brighter zeropoint means fewer nJy per DN/s; works on arrays, and NaN stays NaN.
+    njy = to_njy( np.array( [ 1., 1., np.nan ] ), np.array( [ 30.4, 32.4, 30. ] ) )
+    assert njy[:2] == pytest.approx( [ 10 ** 0.4, 10 ** -0.4 ], rel=1e-12 )
+    assert np.isnan( njy[2] )
+    assert np.isnan( to_njy( 1., np.nan ) )
