@@ -479,3 +479,24 @@ def test_band_mapping( config, object_for_tests, ou2024_image_collection,
                         catchfailures=True)
 
         assert pip.band == 'F106'
+
+
+def test_output_dirs_per_object( config, ou2024_image_collection, template_csv, two_science_csv ):
+    # Output file names don't include the object, so two objects on the same images must write
+    #   to different directories, or they overwrite each other's stamps and difference images (#253).
+    obj_a = DiaObject.find_objects( collection='manual', name='obj_a', ra=7.551, dec=-44.807 )[0]
+    obj_b = DiaObject.find_objects( collection='manual', name='obj_b', ra=7.552, dec=-44.808 )[0]
+    dev_storage = pathlib.Path( config.value( 'system.paths.dev_storage' ) ) / 'phrosty'
+
+    pip_a = Pipeline( obj_a, ou2024_image_collection, 'Y106',
+                      science_csv=two_science_csv, template_csv=template_csv, oid='obj_a' )
+    pip_b = Pipeline( obj_b, ou2024_image_collection, 'Y106',
+                      science_csv=two_science_csv, template_csv=template_csv )
+
+    # With oid, the subdirectory is named after it; without, after diaobj.id.
+    assert pip_a.dia_out_dir == dev_storage / 'dia_out_dir' / 'obj_a'
+    assert pip_a.intermediate_dir == dev_storage / 'intermediate' / 'obj_a'
+    assert pip_b.dia_out_dir == dev_storage / 'dia_out_dir' / str( obj_b.id )
+    assert pip_b.intermediate_dir == dev_storage / 'intermediate' / str( obj_b.id )
+    for path in [ pip_a.dia_out_dir, pip_a.intermediate_dir, pip_b.dia_out_dir, pip_b.intermediate_dir ]:
+        assert path.is_dir()

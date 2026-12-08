@@ -381,6 +381,9 @@ class Pipeline:
              Object ID. This is probably a temporary argument. It is only used
              if diaobj is None, and is really only used to build a filepath
              without "None" in it when saving the light curve parquet file.
+             It also names the subdirectory of dia_out_dir and intermediate
+             that this object's files are written to; if oid is None, the
+             subdirectory is named after diaobj.id.
 
            ltcv_prov_tag: str
              Provenance tag for light curve. Required to use SN PIT database.
@@ -411,11 +414,15 @@ class Pipeline:
         self.band = map_band(band)
         self.oid = oid
 
+        # Output and intermediate file names don't include the object, so each object gets its own
+        #   subdirectory; otherwise two objects on the same science/template pair overwrite each
+        #   other's files (#253).
+        object_subdir = str( self.oid ) if self.oid is not None else str( self.diaobj.id )
         self.dia_out_dir = pathlib.Path( self.config.value( 'system.paths.dev_storage' ) ) / \
-                                         'phrosty' / 'dia_out_dir'
+                                         'phrosty' / 'dia_out_dir' / object_subdir
         self.dia_out_dir.mkdir( exist_ok=True, parents=True )
         self.intermediate_dir = pathlib.Path( self.config.value( 'system.paths.dev_storage' ) ) / \
-                                              'phrosty' / 'intermediate'
+                                              'phrosty' / 'intermediate' / object_subdir
         self.intermediate_dir.mkdir( exist_ok=True, parents=True )
         self.temp_dir_parent = pathlib.Path( self.config.value( 'system.paths.temp_dir' ) )
         self.temp_dir = self.temp_dir_parent / str(uuid.uuid1())
