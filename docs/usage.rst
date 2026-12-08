@@ -652,7 +652,7 @@ The columns in the output ``pq`` files are:
 * ``aperture_sum``: the flux of the object in a 3 pixel radius aperture on the difference image, after background subtraction, in nJy.
 * ``mag``: the AB magnitude ``-2.5 log10( flux ) + zpt``, which is the same as ``raw_mag + raw_zpt``. It is NaN if ``flux`` is negative.
 * ``mag_err``: the uncertainty on ``mag``. It is also the uncertainty on ``raw_mag``, because adding a zeropoint doesn't change the uncertainty of a magnitude.
-* ``raw_flux``: the same measurement as ``flux``, on the science image's own zeropoint ``raw_zpt``, in DN/s.
+* ``raw_flux``: the flux that the PSF fit returns, in DN/s, with no zeropoint applied. Toggling ``photometry.phrosty.zeropoint.star_calibrate`` doesn't change it. ``raw_zpt`` is the zeropoint that goes with it, and ``flux`` is ``raw_flux`` converted to nJy with that zeropoint.
 * ``raw_flux_err``: the uncertainty on ``raw_flux``, in DN/s.
 * ``raw_zpt``: the zeropoint of the science image at the object's position, so that the AB magnitude is ``-2.5 log10( raw_flux ) + raw_zpt``. It is the header zeropoint (``zpt_header``), plus ``dzp_star`` with ``photometry.phrosty.zeropoint.star_calibrate``. This is the zeropoint used to convert the fluxes to nJy.
 * ``raw_aperture_sum``: the same measurement as ``aperture_sum``, in DN/s.
