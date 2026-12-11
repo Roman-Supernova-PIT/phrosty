@@ -642,13 +642,13 @@ The columns in the output ``pq`` files are:
 * ``zpt``: the zeropoint, so that the AB magnitude of the object is ``-2.5 log10( flux ) + zpt``. Because ``flux`` is in nJy, it is always 31.4. The science image's own zeropoint is in ``inst_zpt``.
 * ``NEA``: the noise-equivalent area of the PSF, in pixels\ :sup:`2`. ``phrosty`` doesn't fill this in yet, so it is always NaN.
 * ``sky_rms``: the median sky RMS of the science image from sky subtraction, in DN/s.
-* ``observation_id``: the observation ID of the science image.
-* ``sca``: the detector (SCA) of the science image.
+* ``observation_id``: the observation ID of the science image. ``snappl`` requires this name, so it has no ``sci_`` prefix; the template's is ``templ_observation_id``.
+* ``sca``: the detector (SCA) of the science image. ``snappl`` requires this name, so it has no ``sci_`` prefix; the template's is ``templ_sca``.
 * ``pix_x``, ``pix_y``: the position of the object on the science image, in pixels, counting from 0.
-* ``science_name``, ``template_name``: the names of the science and template images.
-* ``science_id``, ``template_id``: the IDs of the science and template images.
-* ``template_observation_id``: the observation ID of the template image.
-* ``template_sca``: the detector (SCA) of the template image.
+* ``sci_name``, ``templ_name``: the names of the science and template images.
+* ``sci_id``, ``templ_id``: the IDs of the science and template images.
+* ``templ_observation_id``: the observation ID of the template image.
+* ``templ_sca``: the detector (SCA) of the template image.
 * ``aperture_flux``: the flux of the object in a 3 pixel radius aperture on the difference image, after background subtraction, in nJy.
 * ``mag``: the AB magnitude ``-2.5 log10( flux ) + zpt``, which is the same as ``inst_mag + inst_zpt``. It is NaN if ``flux`` is negative.
 * ``mag_err``: the uncertainty on ``mag``. It is also the uncertainty on ``inst_mag``, because adding a zeropoint doesn't change the uncertainty of a magnitude.

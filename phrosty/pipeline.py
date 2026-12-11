@@ -1021,9 +1021,9 @@ class Pipeline:
         # Required results keys
         req_results_keys = ['mjd', 'flux', 'flux_err', 'zpt', 'NEA', 'sky_rms',
                             'observation_id', 'sca', 'pix_x', 'pix_y']
-        phrosty_results_keys = ['science_name', 'template_name',
-                                'science_id', 'template_id',
-                                'template_observation_id', 'template_sca',
+        phrosty_results_keys = ['sci_name', 'templ_name',
+                                'sci_id', 'templ_id',
+                                'templ_observation_id', 'templ_sca',
                                 'aperture_flux', 'mag', 'mag_err', 'success',
                                 'phase_correct', 'kernel_sum', 'star_ratio', 'star_resid', 'n_check_stars',
                                 'zpt_header', 'dzp_star', 'n_zp_stars', 'zp_flag',
@@ -1043,12 +1043,12 @@ class Pipeline:
         results_dict['pix_y'] = pix_y
 
         # phrosty results keys
-        results_dict['science_name'] = sci_image.image.name
-        results_dict['template_name'] = templ_image.image.name
-        results_dict['science_id'] = str(sci_image.image.id)
-        results_dict['template_id'] = str(templ_image.image.id)
-        results_dict['template_observation_id'] = str(templ_image.image.observation_id)
-        results_dict['template_sca'] = templ_image.image.sca
+        results_dict['sci_name'] = sci_image.image.name
+        results_dict['templ_name'] = templ_image.image.name
+        results_dict['sci_id'] = str(sci_image.image.id)
+        results_dict['templ_id'] = str(templ_image.image.id)
+        results_dict['templ_observation_id'] = str(templ_image.image.observation_id)
+        results_dict['templ_sca'] = templ_image.image.sca
         results_dict['success'] = False
         health = sci_image.subdiag.get( templ_image.image.name, {} )
         results_dict['kernel_sum'] = health.get( 'kernel_sum', np.nan )
@@ -1376,12 +1376,12 @@ class Pipeline:
             'pix_y': [],  # y-position of SN on detector w/ 0-offset, float
 
             # Additional phrosty keys
-            'science_name': [],
-            'template_name': [],
-            'science_id': [],
-            'template_id': [],
-            'template_observation_id': [],
-            'template_sca': [],
+            'sci_name': [],
+            'templ_name': [],
+            'sci_id': [],
+            'templ_id': [],
+            'templ_observation_id': [],
+            'templ_sca': [],
             'aperture_flux': [],  # nJy
             'mag': [],  # AB mag
             'mag_err': [],  # uncertainty on mag and inst_mag

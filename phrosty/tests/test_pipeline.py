@@ -187,8 +187,8 @@ def test_pipeline_run( config, object_for_tests, ou2024_image_collection,
         ifp = Table.read(ltcv, format='parquet')
         hdrline = tuple(ifp.columns)
         assert hdrline == ( 'mjd', 'flux', 'flux_err', 'zpt', 'NEA', 'sky_rms', 'observation_id', 'sca',
-                            'pix_x', 'pix_y', 'science_name', 'template_name', 'science_id', 'template_id',
-                            'template_observation_id', 'template_sca', 'aperture_flux', 'mag', 'mag_err',
+                            'pix_x', 'pix_y', 'sci_name', 'templ_name', 'sci_id', 'templ_id',
+                            'templ_observation_id', 'templ_sca', 'aperture_flux', 'mag', 'mag_err',
                             'inst_flux', 'inst_flux_err', 'inst_zpt', 'inst_aperture_flux', 'inst_mag',
                             'phase_correct', 'kernel_sum', 'star_ratio', 'star_resid', 'n_check_stars',
                             'zpt_header', 'dzp_star', 'n_zp_stars', 'zp_flag',
@@ -206,8 +206,8 @@ def test_pipeline_run( config, object_for_tests, ou2024_image_collection,
             assert float(pair['mjd']) == pytest.approx( img.mjd, abs=1e-3 )
             assert int(pair['observation_id']) == int(img.observation_id)
             assert int(pair['sca']) == int(img.sca)
-            assert int(pair['template_observation_id']) == int(one_ou2024_template_image.observation_id)
-            assert int(pair['template_sca']) == int(one_ou2024_template_image.sca)
+            assert int(pair['templ_observation_id']) == int(one_ou2024_template_image.observation_id)
+            assert int(pair['templ_sca']) == int(one_ou2024_template_image.sca)
             # NOTE: THE ZEROPOINT CHECK IS COMMENTED OUT UNTIL THE SNAPPL ZEROPOINT STUFF
             # IS MORE COMPLETE. We can't really check zeropoint at this time because it
             # doesn't make sense to check it if we aren't sure how we are handling
@@ -428,8 +428,8 @@ def test_nan_handling( config, object_for_tests, ou2024_image_collection,
 
         lc_obj = Lightcurve( filepath=ltcv, no_base_path=True )
         lc = lc_obj.lightcurve
-        nanrow = lc[lc['science_name'] == nan_image.name]
-        goodrow = lc[lc['science_name'] == two_ou2024_science_images[1].name]
+        nanrow = lc[lc['sci_name'] == nan_image.name]
+        goodrow = lc[lc['sci_name'] == two_ou2024_science_images[1].name]
         assert len(lc) == 2
         assert np.isnan(nanrow['flux'][0].value)
         assert not np.isnan(goodrow['flux'][0].value)
