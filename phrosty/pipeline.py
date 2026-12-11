@@ -1745,7 +1745,6 @@ class Pipeline:
                             sci_image.decorr_zptimg_path[ templ_image.image.name ] = decorr_zptimg_path
                             sci_image.decorr_diff_path[ templ_image.image.name ] = decorr_diff_path
 
-
                         except Exception as e:
                             i_failed_gpu = True
                             SNLogger.debug( f"Failure in apply_decorrelation! Reason: {e}" )
