@@ -249,10 +249,7 @@ class PipelineImage:
 
         The stamp is centered on the pixel holding (x, y), and the PSF
         peak is at the sub-pixel offset (x - x0, y - y0) from the stamp
-        center.  Cross-convolved with the template PSF and decorrelated
-        like decorr_psf, this is the photometry model for the object.
-        Fitting it centered on the integer pixel avoids interpolating
-        the undersampled PSF.
+        center. 
 
         Parameters
         ----------
