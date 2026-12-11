@@ -219,7 +219,7 @@ class PipelineImage:
         self.dq_stats = info[3]
 
     def get_psf_object( self, x, y ):
-        """Get the snappl PSF object for this image, making it the first time.
+        """Get and cache the snappl PSF object for this image.
 
         Parameters
         ----------
