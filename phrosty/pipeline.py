@@ -1634,8 +1634,8 @@ class Pipeline:
                                 sfftifier = self.align_and_pre_convolve( templ_image=templ_image,
                                                                          sci_image=sci_image
                                                                        )
-                                mess = f"{sci_image.image.name}-{templ_image.image.name}"
-                                aligned_templ_path = self.dia_out_dir / f"aligned_{mess}"
+                                pair_names_str = f"{sci_image.image.name}-{templ_image.image.name}"
+                                aligned_templ_path = self.dia_out_dir / f"aligned_{pair_names_str}"
                                 sci_image.aligned_templ_img_path[ templ_image.image.name ] = aligned_templ_path
                                 self.write_fits_file(sfftifier.op.asnumpy(sfftifier.PixA_resamp_object),
                                                      sfftifier.hdr_target, aligned_templ_path)
@@ -1653,8 +1653,8 @@ class Pipeline:
                         with nvtx.annotate( "subtraction", color=0x44ccff ):
                             try:
                                 sfftifier.sfft_subtract()
-                                mess = f"{sci_image.image.name}-{templ_image.image.name}"
-                                undecorr_diff_path = self.dia_out_dir / f"diff_{mess}"
+                                pair_names_str = f"{sci_image.image.name}-{templ_image.image.name}"
+                                undecorr_diff_path = self.dia_out_dir / f"diff_{pair_names_str}"
                                 sci_image.diff_undecorr_img_path[ templ_image.image.name ] = undecorr_diff_path
                                 self.write_fits_file(sfftifier.op.asnumpy(sfftifier.PixA_DIFF),
                                                      sfftifier.hdr_target, undecorr_diff_path)
@@ -1681,8 +1681,8 @@ class Pipeline:
                         with nvtx.annotate( "variance", color=0x44ccff ):
                             try:
                                 diff_var = sfftifier.create_variance_image()
-                                mess = f"{sci_image.image.name}-{templ_image.image.name}"
-                                diff_var_path = self.dia_out_dir / f"diff_var_{mess}"
+                                pair_names_str = f"{sci_image.image.name}-{templ_image.image.name}"
+                                diff_var_path = self.dia_out_dir / f"diff_var_{pair_names_str}"
                                 sci_image.diff_var_path[ templ_image.image.name ] = diff_var_path
                                 self.write_fits_file(sfftifier.op.asnumpy(diff_var),
                                                      sfftifier.hdr_target, diff_var_path)
@@ -1710,10 +1710,10 @@ class Pipeline:
 
                     if 'apply_decorrelation' in steps and not i_failed_gpu:
                         try:
-                            mess = f"{sci_image.image.name}-{templ_image.image.name}"
-                            decorr_psf_path = self.dia_out_dir / f"decorr_psf_{mess}"
-                            decorr_zptimg_path = self.dia_out_dir / f"decorr_zptimg_{mess}"
-                            decorr_diff_path = self.dia_out_dir / f"decorr_diff_{mess}"
+                            pair_names_str = f"{sci_image.image.name}-{templ_image.image.name}"
+                            decorr_psf_path = self.dia_out_dir / f"decorr_psf_{pair_names_str}"
+                            decorr_zptimg_path = self.dia_out_dir / f"decorr_zptimg_{pair_names_str}"
+                            decorr_diff_path = self.dia_out_dir / f"decorr_diff_{pair_names_str}"
 
                             images =    [ sfftifier.PixA_DIFF,
                                         sfftifier.PixA_Ctarget, sfftifier.PSF_Ctarget ]
@@ -1760,9 +1760,9 @@ class Pipeline:
                         SNLogger.info( "...make_phase_psf" )
                         with nvtx.annotate( "make_phase_psf", color=0xccccff ):
                             try:
-                                mess = f"{sci_image.image.name}-{templ_image.image.name}"
+                                pair_names_str = f"{sci_image.image.name}-{templ_image.image.name}"
                                 phase_psf, x, y, x0, y0 = self.make_phase_psf( sfftifier, sci_image )
-                                phase_psf_path = self.dia_out_dir / f"decorr_psf_phase_{mess}"
+                                phase_psf_path = self.dia_out_dir / f"decorr_psf_phase_{pair_names_str}"
                                 self.write_fits_file( phase_psf, None, phase_psf_path )
                                 sci_image.decorr_psf_phase_path[ templ_image.image.name ] = phase_psf_path
                                 sci_image.phase_xy[ templ_image.image.name ] = ( x, y, x0, y0 )
