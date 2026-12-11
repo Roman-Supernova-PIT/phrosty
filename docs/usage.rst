@@ -551,7 +551,7 @@ Filling throws away the pixel's measured value. On the core of the transient, th
 
 * ``photometry.phrosty.dq.ignore_flags`` is the list of DQ flag names (from ``roman_datamodels.dqflags.pixel``) that do *not* make a pixel bad. Every other flag does. The default is ``[WARM, LOW_QE, PERSISTENCE, JUMP_DET, UNRELIABLE_SLOPE]``. This is the list that ``sidecar`` uses, plus ``UNRELIABLE_SLOPE``: on Roman Space Telescope data, fixed patches of ``UNRELIABLE_SLOPE`` pixels can hold normal data, and filling them on a transient's core loses its flux (see `issue #246 <https://github.com/Roman-Supernova-PIT/phrosty/issues/246>`__). Recent ``romancal`` versions can also set ``JUMP_DET`` on the cores of moderately bright sources. ``phrosty`` used only ``[WARM, LOW_QE]`` before this was a setting. A name that isn't a DQ flag is skipped, with a warning in the log.
 * ``photometry.phrosty.dq.flag_radius`` is the radius, in pixels, of the circle around the object in which the DQ flags are summarized for the light curve. The default is 3, the same as ``sidecar`` and as the ``aperture_sum`` aperture. A pixel is in the circle if its center is. Near the edge of an image, only the part of the circle on the image counts.
-* ``photometry.phrosty.dq.flag_npix_max``: ``dq_flag`` is set when the science or the template image has more than this many bad pixels in that circle. The default is 0, the same cut that ``sidecar`` uses to reject detections.
+* ``photometry.phrosty.dq.flag_npix_max``: ``dq_flag`` is set when the science or the template image has more than ``flag_npix_max`` bad pixels in that circle. The default is 0, which is the same cut that ``sidecar`` uses to reject detections.
 
 Zeropoint settings:
 
@@ -673,10 +673,10 @@ The columns in the output ``pq`` files are:
 * ``sci_flags_npix``: the number of science image pixels in that circle. It is smaller than usual if the object is within ``flag_radius`` of the edge of the image.
 * ``sci_npix_nonfinite``: the number of science image pixels in that circle whose data are not finite, or whose noise is not finite and positive. Pixels with NaN data were also filled before subtraction.
 * ``templ_flags_center``, ``templ_flags_or``, ``templ_flags_npix_any``, ``templ_flags_npix_bad``, ``templ_flags_npix``, ``templ_npix_nonfinite``: the same for the template image, at the object's position on the template.
-* ``dq_flag``: ``true`` if ``sci_flags_npix_bad`` or ``templ_flags_npix_bad`` is larger than ``photometry.phrosty.dq.flag_npix_max``, or if either image wasn't measured (its DQ flag columns are NaN). Such a point may have lost flux to the filling. The flag doesn't change ``success`` or the photometry.
+* ``dq_flag``: ``true`` if ``sci_flags_npix_bad`` or ``templ_flags_npix_bad`` is larger than ``photometry.phrosty.dq.flag_npix_max``, or if either image wasn't measured (i.e., its ``flags_npix`` is 0). The flag doesn't change ``success`` or the photometric measurements.
 * ``success``: ``true`` if the photometry for this pair worked. If it is ``false``, the photometry columns are NaN.
 
-The 12 DQ flag columns hold whole numbers, but they are stored as floats, so that they can be NaN: they are NaN for an image that wasn't measured, because the object isn't on that image (pixel ``i`` covers ``i - 0.5`` to ``i + 0.5``, so the image covers -0.5 to its width - 0.5) or because its sky subtraction failed. The DQ flags fit exactly in a float.
+The 12 DQ flag columns are integers. They are all 0 for an image that wasn't measured, because the object isn't on that image (pixel ``i`` covers ``i - 0.5`` to ``i + 0.5``, so the image covers -0.5 to its width - 0.5) or because its sky subtraction failed; ``flags_npix`` is 0 only then.
 
 The health check columns (``kernel_sum``, ``star_ratio``, ``star_resid``) are NaN, and ``n_check_stars`` is 0, if ``photometry.phrosty.diagnostics.health_check`` is off. The zeropoint columns hold no correction (``dzp_star`` 0, ``n_zp_stars`` 0, ``zp_flag`` ``false``) if ``photometry.phrosty.zeropoint.star_check`` is off.
 

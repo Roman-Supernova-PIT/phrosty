@@ -96,8 +96,7 @@ def dq_aperture_stats( data, noise, flags, x, y, flag_radius, ignore_flags ):
     Returns
     -------
       stats: dict
-        Keys DQ_STATS_KEYS.  The values are whole numbers, stored as
-        floats so that they can be NaN:
+        Keys DQ_STATS_KEYS.  The values are ints:
         * 'flags_center': the flags of the pixel holding ( x, y ),
           pixel floor( x + 0.5 ), floor( y + 0.5 ), as in get_psf()
         * 'flags_or': the bitwise OR of the flags in the circle
@@ -106,8 +105,7 @@ def dq_aperture_stats( data, noise, flags, x, y, flag_radius, ignore_flags ):
         * 'flags_npix': the number of pixels of the image in the circle
         * 'npix_nonfinite': the number of pixels whose data are not
           finite or whose noise (if given) is not finite and positive
-        All are NaN if ( x, y ) is not on the image (or is not finite):
-        then nothing was measured.
+        All are 0 if ( x, y ) is not on the image or is not finite.
 
     """
     flags = np.asarray( flags )
@@ -115,7 +113,7 @@ def dq_aperture_stats( data, noise, flags, x, y, flag_radius, ignore_flags ):
     on_image = ( np.isfinite( x ) and np.isfinite( y )
                  and -0.5 <= x < nx - 0.5 and -0.5 <= y < ny - 0.5 )
     if not on_image:
-        return { key: np.nan for key in DQ_STATS_KEYS }
+        return dict.fromkeys( DQ_STATS_KEYS, 0 )
 
     aper = CircularAperture( ( x, y ), flag_radius ).to_mask( method='center' )
     # Pixels of the circle that are on the image; the cutout pads the rest.
@@ -127,22 +125,22 @@ def dq_aperture_stats( data, noise, flags, x, y, flag_radius, ignore_flags ):
         noise_cut = aper.cutout( np.asarray( noise ), fill_value=1. )[ use ].astype( float )
         unusable |= ~( np.isfinite( noise_cut ) & ( noise_cut > 0 ) )
     ix, iy = int( np.floor( x + 0.5 ) ), int( np.floor( y + 0.5 ) )
-    return { 'flags_center': float( flags[ iy, ix ] ),
-             'flags_or': float( np.bitwise_or.reduce( vals ) ),
-             'flags_npix_any': float( np.count_nonzero( vals ) ),
-             'flags_npix_bad': float( bad_flags( vals, ignore_flags ).sum() ),
-             'flags_npix': float( vals.size ),
-             'npix_nonfinite': float( unusable.sum() ) }
+    return { 'flags_center': int( flags[ iy, ix ] ),
+             'flags_or': int( np.bitwise_or.reduce( vals ) ),
+             'flags_npix_any': int( np.count_nonzero( vals ) ),
+             'flags_npix_bad': int( bad_flags( vals, ignore_flags ).sum() ),
+             'flags_npix': int( vals.size ),
+             'npix_nonfinite': int( unusable.sum() ) }
 
 
-def dq_flagged( sci_npix_bad, templ_npix_bad, flag_npix_max ):
+def dq_flagged( sci_stats, templ_stats, flag_npix_max ):
     """Decide whether a science/template pair has too many bad pixels at the object.
 
     Parameters
     ----------
-      sci_npix_bad, templ_npix_bad: float
-        flags_npix_bad from dq_aperture_stats() for the science and the
-        template image; NaN means the object was not measured.
+      sci_stats, templ_stats: dict
+        The output of dq_aperture_stats() for the science and the
+        template image.
 
       flag_npix_max: int
         The most bad pixels either image may have.
@@ -154,7 +152,8 @@ def dq_flagged( sci_npix_bad, templ_npix_bad, flag_npix_max ):
         was not measured.
 
     """
-    return any( np.isnan( npix ) or npix > flag_npix_max for npix in ( sci_npix_bad, templ_npix_bad ) )
+    return any( stats['flags_npix'] == 0 or stats['flags_npix_bad'] > flag_npix_max
+                for stats in ( sci_stats, templ_stats ) )
 
 
 def interpolate_over_bad_pixels(data, dataflags, ignore_flags):

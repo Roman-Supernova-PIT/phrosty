@@ -139,8 +139,8 @@ class PipelineImage:
         self.dzp_star = 0.0               # star-based zeropoint correction (mag) relative to the ensemble
         self.n_zp_stars = 0
         self.zp_flag = False
-        # DQ flags at the object (phrosty.imagesubtraction.dq_aperture_stats); NaN until measured
-        self.dq_stats = { key: np.nan for key in DQ_STATS_KEYS }
+        # DQ flags at the object (phrosty.imagesubtraction.dq_aperture_stats); 0 until measured
+        self.dq_stats = dict.fromkeys( DQ_STATS_KEYS, 0 )
         self.decorr_zptimg_path = {}
         self.decorr_diff_path = {}
         self.zpt_stamp_path = {}
@@ -1057,8 +1057,7 @@ class Pipeline:
         for prefix, pimg in ( ( 'sci', sci_image ), ( 'templ', templ_image ) ):
             for key, val in pimg.dq_stats.items():
                 results_dict[ f'{prefix}_{key}' ] = val
-        results_dict['dq_flag'] = dq_flagged( sci_image.dq_stats['flags_npix_bad'],
-                                              templ_image.dq_stats['flags_npix_bad'],
+        results_dict['dq_flag'] = dq_flagged( sci_image.dq_stats, templ_image.dq_stats,
                                               self.config.value( 'photometry.phrosty.dq.flag_npix_max' ) )
         use_phase = ( self.config.value( 'photometry.phrosty.psf.phase_correct' )
                       and templ_image.image.name in sci_image.decorr_psf_phase_path )

@@ -176,6 +176,7 @@ def test_dq_aperture_stats( config ):
     stats = dq_aperture_stats( data, noise, flags, _CENTER + 0.2, _CENTER - 0.3, radius, ignore_flags )
 
     assert set( stats ) == set( DQ_STATS_KEYS )
+    assert all( type( val ) is int for val in stats.values() )
     assert stats['flags_center'] == int( dqflags.pixel.HOT )
     assert stats['flags_or'] == int( dqflags.pixel.HOT ) | int( dqflags.pixel.JUMP_DET )
     assert stats['flags_npix_any'] == 7
@@ -194,11 +195,12 @@ def test_dq_aperture_stats_off_image( config ):
     flags = np.zeros( ( _NPIX, _NPIX ), dtype=np.uint32 )
 
     # Pixel i covers i - 0.5 to i + 0.5, so the image covers -0.5 to _NPIX - 0.5.  Off it, or at a position
-    #   that isn't finite, nothing is measured.
+    #   that isn't finite, nothing is measured and every summary is 0.
     for x, y in ( ( -0.6, 50. ), ( _NPIX - 0.5, 50. ), ( 50., -5. ), ( 50., _NPIX + 1. ), ( np.nan, 50. ) ):
         stats = dq_aperture_stats( data, noise, flags, x, y, 3., ignore_flags )
         assert set( stats ) == set( DQ_STATS_KEYS )
-        assert all( np.isnan( val ) for val in stats.values() ), ( x, y )
+        assert stats == dict.fromkeys( DQ_STATS_KEYS, 0 ), ( x, y )
+        assert all( type( val ) is int for val in stats.values() )
     # Just inside the edges, outside [ 0, _NPIX - 1 ], the object is on the first or the last pixel
     flags[ 50, 0 ] = int( dqflags.pixel.HOT )
     flags[ 50, _NPIX - 1 ] = int( dqflags.pixel.DEAD )
@@ -230,10 +232,13 @@ def test_dq_aperture_stats_edge( config ):
 
 
 def test_dq_flagged():
-    assert not dq_flagged( 0., 0., 0 )
-    assert dq_flagged( 1., 0., 0 )
-    assert dq_flagged( 0., 1., 0 )
-    assert not dq_flagged( 2., 2., 2 )
-    assert dq_flagged( 3., 0., 2 )
-    assert dq_flagged( np.nan, 0., 0 )        # the science image wasn't measured
-    assert dq_flagged( 0., np.nan, 5 )        # the template wasn't measured
+    def stats( npix_bad, npix=29 ):
+        return { 'flags_npix_bad': npix_bad, 'flags_npix': npix }
+
+    assert not dq_flagged( stats( 0 ), stats( 0 ), 0 )
+    assert dq_flagged( stats( 1 ), stats( 0 ), 0 )
+    assert dq_flagged( stats( 0 ), stats( 1 ), 0 )
+    assert not dq_flagged( stats( 2 ), stats( 2 ), 2 )
+    assert dq_flagged( stats( 3 ), stats( 0 ), 2 )
+    assert dq_flagged( stats( 0, npix=0 ), stats( 0 ), 0 )        # the science image wasn't measured
+    assert dq_flagged( stats( 0 ), stats( 0, npix=0 ), 5 )        # the template wasn't measured
