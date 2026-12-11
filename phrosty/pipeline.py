@@ -942,7 +942,7 @@ class Pipeline:
         -------
           results: dict
             Keys and values are:
-            * 'raw_aperture_sum': flux in aperture of radius ap_r, in the image's units
+            * 'raw_aperture_flux': flux in aperture of radius ap_r, in the image's units
             * 'raw_flux': flux from PSF photometry, in the image's units
             * 'raw_flux_err': uncertainty on raw_flux
             * 'raw_mag': instrumental magnitude (i.e. no zeropoint) from raw_flux
@@ -980,7 +980,8 @@ class Pipeline:
         results_dict = {
                         'raw_flux': raw_flux,
                         'raw_flux_err': raw_flux_err,
-                        'raw_aperture_sum': init['flux_init'][0],  # Has to be renamed and named back because photutils.
+                        # Has to be renamed and named back because photutils.
+                        'raw_aperture_flux': init['flux_init'][0],
                         'raw_mag': raw_mag,
                         'mag_err': mag_err
                         }
@@ -1008,7 +1009,7 @@ class Pipeline:
           results_dict: dict
             Dictionary with the light-curve columns of one
             science/template pair (see make_lightcurve()).  flux,
-            flux_err and aperture_sum are in nJy, zpt is NJY_ZEROPOINT,
+            flux_err and aperture_flux are in nJy, zpt is NJY_ZEROPOINT,
             and the raw_ columns hold the values on the image's own
             zeropoint raw_zpt.
 
@@ -1023,10 +1024,10 @@ class Pipeline:
         phrosty_results_keys = ['science_name', 'template_name',
                                 'science_id', 'template_id',
                                 'template_observation_id', 'template_sca',
-                                'aperture_sum', 'mag', 'mag_err', 'success',
+                                'aperture_flux', 'mag', 'mag_err', 'success',
                                 'phase_correct', 'kernel_sum', 'star_ratio', 'star_resid', 'n_check_stars',
                                 'zpt_header', 'dzp_star', 'n_zp_stars', 'zp_flag',
-                                'raw_flux', 'raw_flux_err', 'raw_zpt', 'raw_aperture_sum', 'raw_mag', 'dq_flag']
+                                'raw_flux', 'raw_flux_err', 'raw_zpt', 'raw_aperture_flux', 'raw_mag', 'dq_flag']
         dq_keys = [ f'{prefix}_{key}' for prefix in ( 'sci', 'templ' ) for key in DQ_STATS_KEYS ]
 
         results_keys = req_results_keys + phrosty_results_keys + dq_keys
@@ -1120,7 +1121,7 @@ class Pipeline:
             # comparable between images; zpt keeps mag_AB = -2.5 log10( flux ) + zpt true.
             results_dict['flux'] = to_njy( results_dict['raw_flux'], results_dict['raw_zpt'] )
             results_dict['flux_err'] = to_njy( results_dict['raw_flux_err'], results_dict['raw_zpt'] )
-            results_dict['aperture_sum'] = to_njy( results_dict['raw_aperture_sum'], results_dict['raw_zpt'] )
+            results_dict['aperture_flux'] = to_njy( results_dict['raw_aperture_flux'], results_dict['raw_zpt'] )
             results_dict['mag'] = results_dict['raw_mag'] + results_dict['raw_zpt']
             results_dict['zpt'] = NJY_ZEROPOINT
             results_dict['success'] = True
@@ -1381,14 +1382,14 @@ class Pipeline:
             'template_id': [],
             'template_observation_id': [],
             'template_sca': [],
-            'aperture_sum': [],  # nJy
+            'aperture_flux': [],  # nJy
             'mag': [],  # AB mag
             'mag_err': [],  # uncertainty on mag and raw_mag
             # the same measurements on the science image's own zeropoint raw_zpt
             'raw_flux': [],  # DN/s
             'raw_flux_err': [],  # DN/s
             'raw_zpt': [],
-            'raw_aperture_sum': [],  # DN/s
+            'raw_aperture_flux': [],  # DN/s
             'raw_mag': [],  # instrumental mag
             # diagnostics
             'phase_correct': [],

@@ -550,7 +550,7 @@ Each pixel of a Roman Space Telescope image carries data quality (DQ) flags. ``p
 Filling throws away the pixel's measured value. On the core of the transient, the nearest good pixels are in the wings, so filling removes light from the transient before subtraction, and its flux reads low. Nothing in the photometry itself can see this, so the light curve records the DQ flags at the object (see the ``sci_`` and ``templ_`` flag columns and ``dq_flag`` below).
 
 * ``photometry.phrosty.dq.ignore_flags`` is the list of DQ flag names (from ``roman_datamodels.dqflags.pixel``) that do *not* make a pixel bad. Every other flag does. The default is ``[WARM, LOW_QE, PERSISTENCE, JUMP_DET, UNRELIABLE_SLOPE]``. This is the list that ``sidecar`` uses, plus ``UNRELIABLE_SLOPE``: on Roman Space Telescope data, fixed patches of ``UNRELIABLE_SLOPE`` pixels can hold normal data, and filling them on a transient's core loses its flux (see `issue #246 <https://github.com/Roman-Supernova-PIT/phrosty/issues/246>`__). Recent ``romancal`` versions can also set ``JUMP_DET`` on the cores of moderately bright sources. ``phrosty`` used only ``[WARM, LOW_QE]`` before this was a setting. A name that isn't a DQ flag is skipped, with a warning in the log.
-* ``photometry.phrosty.dq.flag_radius`` is the radius, in pixels, of the circle around the object in which the DQ flags are summarized for the light curve. The default is 3, the same as ``sidecar`` and as the ``aperture_sum`` aperture. A pixel is in the circle if its center is. Near the edge of an image, only the part of the circle on the image counts.
+* ``photometry.phrosty.dq.flag_radius`` is the radius, in pixels, of the circle around the object in which the DQ flags are summarized for the light curve. The default is 3, the same as ``sidecar`` and as the ``aperture_flux`` aperture. A pixel is in the circle if its center is. Near the edge of an image, only the part of the circle on the image counts.
 * ``photometry.phrosty.dq.flag_npix_max``: ``dq_flag`` is set when the science or the template image has more than ``flag_npix_max`` bad pixels in that circle. The default is 0, which is the same cut that ``sidecar`` uses to reject detections.
 
 Zeropoint settings:
@@ -628,7 +628,7 @@ The output files, which will be named like ``[observation_id]/[a bunch of random
 
 Each row is one science/template pair: the photometry of the object on the difference image made from that pair.
 
-All images are brought to a common zeropoint of 31.4, so ``flux``, ``flux_err`` and ``aperture_sum`` are in nJy (nanojansky), the flux unit that LSST also uses, and can be compared directly between images. The conversion from the image's own units is ``flux_nJy = flux_DN/s * 10**( -0.4 * ( raw_zpt - 31.4 ) )``, where ``raw_zpt`` is the science image's zeropoint (see below). The same measurements on the image's own zeropoint, in DN/s, are kept in the ``raw_`` columns.
+All images are brought to a common zeropoint of 31.4, so ``flux``, ``flux_err`` and ``aperture_flux`` are in nJy (nanojansky), the flux unit that LSST also uses, and can be compared directly between images. The conversion from the image's own units is ``flux_nJy = flux_DN/s * 10**( -0.4 * ( raw_zpt - 31.4 ) )``, where ``raw_zpt`` is the science image's zeropoint (see below). The same measurements on the image's own zeropoint, in DN/s, are kept in the ``raw_`` columns.
 
 .. note::
 
@@ -649,13 +649,13 @@ The columns in the output ``pq`` files are:
 * ``science_id``, ``template_id``: the IDs of the science and template images.
 * ``template_observation_id``: the observation ID of the template image.
 * ``template_sca``: the detector (SCA) of the template image.
-* ``aperture_sum``: the flux of the object in a 3 pixel radius aperture on the difference image, after background subtraction, in nJy.
+* ``aperture_flux``: the flux of the object in a 3 pixel radius aperture on the difference image, after background subtraction, in nJy.
 * ``mag``: the AB magnitude ``-2.5 log10( flux ) + zpt``, which is the same as ``raw_mag + raw_zpt``. It is NaN if ``flux`` is negative.
 * ``mag_err``: the uncertainty on ``mag``. It is also the uncertainty on ``raw_mag``, because adding a zeropoint doesn't change the uncertainty of a magnitude.
 * ``raw_flux``: the flux that the PSF fit returns, in DN/s, with no zeropoint applied. Toggling ``photometry.phrosty.zeropoint.star_calibrate`` doesn't change it. ``raw_zpt`` is the zeropoint that goes with it, and ``flux`` is ``raw_flux`` converted to nJy with that zeropoint.
 * ``raw_flux_err``: the uncertainty on ``raw_flux``, in DN/s.
 * ``raw_zpt``: the zeropoint of the science image at the object's position, so that the AB magnitude is ``-2.5 log10( raw_flux ) + raw_zpt``. It is the header zeropoint (``zpt_header``), plus ``dzp_star`` with ``photometry.phrosty.zeropoint.star_calibrate``. This is the zeropoint used to convert the fluxes to nJy.
-* ``raw_aperture_sum``: the same measurement as ``aperture_sum``, in DN/s.
+* ``raw_aperture_flux``: the same measurement as ``aperture_flux``, in DN/s.
 * ``raw_mag``: the instrumental magnitude ``-2.5 log10( raw_flux )``, without the zeropoint. It is NaN if ``raw_flux`` is negative.
 * ``phase_correct``: whether this point was measured with the phase-corrected PSF (see ``photometry.phrosty.psf.phase_correct``). It is ``false`` if the setting is off, or if making that PSF failed.
 * ``kernel_sum``: the sum of SFFT's matching kernel, the science/template photometric ratio that the subtraction used.

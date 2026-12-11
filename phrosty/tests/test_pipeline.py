@@ -101,23 +101,23 @@ def test_pipeline_run_simple_gauss1( config ):
             # We don't have errors on aperture sum, so just guess.  It's in
             #   a radius of 4 by default, and the sky noise per pixel is 100.
             #   That noise is in DN/s, so it is brought to the light curve's nJy here.
-            njyfac = row['aperture_sum'] / row['raw_aperture_sum']
-            ap_err = np.sqrt( np.pi * 16 * 100. + row['raw_aperture_sum'] ) * njyfac
+            njyfac = row['aperture_flux'] / row['raw_aperture_flux']
+            ap_err = np.sqrt( np.pi * 16 * 100. + row['raw_aperture_flux'] ) * njyfac
 
             # LA: I stripped the units off of everything below to make the plot work.
             measmjd.append( row['mjd'].value )
             measflux.append( row['flux'].value * plotfluxfac.value )
             resid.append( ( row['flux'].value - expected_flux.value ) * plotfluxfac.value )
             measdflux.append( row['flux_err'].value * plotfluxfac.value )
-            measapflux.append( row['aperture_sum'] * plotfluxfac.value )
-            apresid.append( ( row['aperture_sum'] - expected_flux.value ) * plotfluxfac.value )
+            measapflux.append( row['aperture_flux'] * plotfluxfac.value )
+            apresid.append( ( row['aperture_flux'] - expected_flux.value ) * plotfluxfac.value )
             measapdflux.append( ap_err * plotfluxfac.value )
             if mjd not in trueflux:
                 truemjd.append( mjd.value )
                 trueflux[mjd.value] = expected_flux.value * plotfluxfac.value
 
-            # assert expected_flux == pytest.approx( row['aperture_sum'], abs=2.*ap_err )
-            apchisq += ( ( expected_flux.value - row['aperture_sum'] ) / ap_err ) ** 2
+            # assert expected_flux == pytest.approx( row['aperture_flux'], abs=2.*ap_err )
+            apchisq += ( ( expected_flux.value - row['aperture_flux'] ) / ap_err ) ** 2
 
             # assert expected_flux == pytest.approx( row['flux'], abs=3. * row['flux_err'] )
             chisq += ( ( expected_flux.value - row['flux'].value ) / row['flux_err'] ) ** 2
@@ -188,8 +188,8 @@ def test_pipeline_run( config, object_for_tests, ou2024_image_collection,
         hdrline = tuple(ifp.columns)
         assert hdrline == ( 'mjd', 'flux', 'flux_err', 'zpt', 'NEA', 'sky_rms', 'observation_id', 'sca',
                             'pix_x', 'pix_y', 'science_name', 'template_name', 'science_id', 'template_id',
-                            'template_observation_id', 'template_sca', 'aperture_sum', 'mag', 'mag_err',
-                            'raw_flux', 'raw_flux_err', 'raw_zpt', 'raw_aperture_sum', 'raw_mag',
+                            'template_observation_id', 'template_sca', 'aperture_flux', 'mag', 'mag_err',
+                            'raw_flux', 'raw_flux_err', 'raw_zpt', 'raw_aperture_flux', 'raw_mag',
                             'phase_correct', 'kernel_sum', 'star_ratio', 'star_resid', 'n_check_stars',
                             'zpt_header', 'dzp_star', 'n_zp_stars', 'zp_flag',
                             'sci_flags_center', 'sci_flags_or', 'sci_flags_npix_any', 'sci_flags_npix_bad',
@@ -219,8 +219,8 @@ def test_pipeline_run( config, object_for_tests, ou2024_image_collection,
             assert float( pair['zpt'] ) == pytest.approx( 31.4 )
             assert float( pair['flux'] ) == pytest.approx( float( pair['raw_flux'] ) * njyfac, rel=1e-9 )
             assert float( pair['flux_err'] ) == pytest.approx( float( pair['raw_flux_err'] ) * njyfac, rel=1e-9 )
-            assert float( pair['aperture_sum'] ) == pytest.approx( float( pair['raw_aperture_sum'] ) * njyfac,
-                                                                    rel=1e-9 )
+            assert float( pair['aperture_flux'] ) == pytest.approx( float( pair['raw_aperture_flux'] ) * njyfac,
+                                                                     rel=1e-9 )
             assert float( pair['mag'] ) == pytest.approx( float( pair['raw_mag'] ) + float( pair['raw_zpt'] ),
                                                           abs=1e-9 )
 
@@ -244,7 +244,7 @@ def test_pipeline_run( config, object_for_tests, ou2024_image_collection,
         assert dflux == pytest.approx( 343., rel=0.3 )
         dmag = float( pairs[0]['mag_err'] )
         assert dmag == pytest.approx( 0.5, abs=0.1 )
-        assert float( pairs[0]['raw_aperture_sum'] ) == pytest.approx( 880., abs=0.3*dflux )
+        assert float( pairs[0]['raw_aperture_flux'] ) == pytest.approx( 880., abs=0.3*dflux )
         assert float( pairs[0]['raw_flux'] ) == pytest.approx( 708., abs=0.3*dflux )
         assert float( pairs[0]['raw_mag'] ) == pytest.approx( -7.1, abs=max( 0.3*dmag, 0.01 ) )
 
@@ -252,7 +252,7 @@ def test_pipeline_run( config, object_for_tests, ou2024_image_collection,
         assert dflux == pytest.approx( 335., rel=0.3 )
         dmag = float( pairs[1]['mag_err'] )
         assert dmag == pytest.approx( 0.11, abs=0.1 )
-        assert float( pairs[1]['raw_aperture_sum'] ) == pytest.approx( 4010., abs=0.3*dflux )
+        assert float( pairs[1]['raw_aperture_flux'] ) == pytest.approx( 4010., abs=0.3*dflux )
         assert float( pairs[1]['raw_flux'] ) == pytest.approx( 3028., abs=0.3*dflux )
         assert float( pairs[1]['raw_mag'] ) == pytest.approx( -8.7, abs=max( 0.3*dmag, 0.01 ) )
 
