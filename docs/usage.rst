@@ -565,9 +565,9 @@ Zeropoint settings:
 * ``photometry.phrosty.zeropoint.sky_annulus`` is the inner and outer radius, in pixels, of the sky annulus. The default is ``[12, 20]``.
 * ``photometry.phrosty.zeropoint.aperture_radius`` is the radius, in pixels, of the flux aperture. The default is 4.
 * ``photometry.phrosty.zeropoint.aperture_corr_radius`` is the radius, in pixels, of the larger aperture used for the aperture correction: the median ratio of the fluxes in the two apertures. The default is 8.
-* ``photometry.phrosty.zeropoint.nstars_max`` is the most stars used per image, brightest first. The default is ``null``, which uses all the usable stars.
-* ``photometry.phrosty.zeropoint.match_radius_arcsec``: stars on two images match if they are closer than this on the sky, in arcseconds. The default is 0.25.
-* ``photometry.phrosty.zeropoint.n_passes`` is the most passes over the images when tying images through others. The default is 3.
+* ``photometry.phrosty.zeropoint.nstars_max`` is the maximum number of stars used per image for zeropointing. The default is ``null``, which uses all the usable stars.
+* ``photometry.phrosty.zeropoint.match_radius_arcsec``: the maximum distance between two stars on two different images for matching, in arcseconds. The default is 0.25.
+* ``photometry.phrosty.zeropoint.n_passes`` is the maximum number of times ``phrosty`` goes through the list of images that are not calibrated yet. An image can only be calibrated against an image that is already calibrated. Note that at first, only the reference is considered "calibrated". An image that doesn't share at least ``nmatch_min`` stars with any calibrated image is skipped, and is tried again on the next pass, once more images are calibrated. For example, if image B shares stars with image A but not with the reference, and A shares stars with the reference, then B can only be calibrated after A. This happens in the same pass if A comes before B in the list, otherwise, it happens in the next pass. An image that is still not calibrated after ``n_passes`` passes gets no correction (i.e., ``dzp_star`` and ``n_zp_stars`` are 0) and gets ``zp_flag = True``. The default is 3.
 * ``photometry.phrosty.zeropoint.nmatch_min`` is the fewest matched stars needed to tie two images. An image with fewer gets ``zp_flag``. The default is 8.
 * ``photometry.phrosty.zeropoint.ratio_clip``: matched flux ratios whose natural log is further than this from that of the median are left out. The default is 0.15.
 
