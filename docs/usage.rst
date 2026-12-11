@@ -284,7 +284,7 @@ If all is well, you should see a final line that looks something like:
 
 Outside the container (i.e. on Perlmutter), you should be able to find the file, named ``data/20172782/07c9acbe-87c1-4b3b-a52e-1a1e8dfa968e_R062.pq`` underneath the ``lc_out_dir`` subdirectory of your parent directory.  Congratulations, this has the lightcurve!
 
-You will also find new files in the ``dia_out_dir/20172782`` subdirectory (named after what you passed to ``--oid``), including several large ``.fits`` files.
+You will also find new files in the ``dia_out_dir/{oid}`` subdirectory (where ``{oid}`` is what you passed to ``--oid``), including several large ``.fits`` files.
 
 .. On NERSC (NOTE: This is just for Lauren right now. They edited Rob's interactive podman to include a hook to `photometry_test_data`, and also put some Ricksims in that folder. They are trying to push it to github, but the large files are giving them issues. The interactive podman file is in `phrosty/phrosty/tests` right now.)::
 
