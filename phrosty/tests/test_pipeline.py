@@ -101,8 +101,8 @@ def test_pipeline_run_simple_gauss1( config ):
             # We don't have errors on aperture sum, so just guess.  It's in
             #   a radius of 4 by default, and the sky noise per pixel is 100.
             #   That noise is in DN/s, so it is brought to the light curve's nJy here.
-            njyfac = row['aperture_flux'] / row['raw_aperture_flux']
-            ap_err = np.sqrt( np.pi * 16 * 100. + row['raw_aperture_flux'] ) * njyfac
+            njyfac = row['aperture_flux'] / row['inst_aperture_flux']
+            ap_err = np.sqrt( np.pi * 16 * 100. + row['inst_aperture_flux'] ) * njyfac
 
             # LA: I stripped the units off of everything below to make the plot work.
             measmjd.append( row['mjd'].value )
@@ -189,7 +189,7 @@ def test_pipeline_run( config, object_for_tests, ou2024_image_collection,
         assert hdrline == ( 'mjd', 'flux', 'flux_err', 'zpt', 'NEA', 'sky_rms', 'observation_id', 'sca',
                             'pix_x', 'pix_y', 'science_name', 'template_name', 'science_id', 'template_id',
                             'template_observation_id', 'template_sca', 'aperture_flux', 'mag', 'mag_err',
-                            'raw_flux', 'raw_flux_err', 'raw_zpt', 'raw_aperture_flux', 'raw_mag',
+                            'inst_flux', 'inst_flux_err', 'inst_zpt', 'inst_aperture_flux', 'inst_mag',
                             'phase_correct', 'kernel_sum', 'star_ratio', 'star_resid', 'n_check_stars',
                             'zpt_header', 'dzp_star', 'n_zp_stars', 'zp_flag',
                             'sci_flags_center', 'sci_flags_or', 'sci_flags_npix_any', 'sci_flags_npix_bad',
@@ -214,14 +214,14 @@ def test_pipeline_run( config, object_for_tests, ou2024_image_collection,
             # zeropoints yet.
             # assert float(pair['zpt']) == pytest.approx( 32.6617, abs=0.0001 )
 
-            # The light curve is on the common nJy zeropoint; the raw_ columns are on the image's own.
-            njyfac = 10 ** ( -0.4 * ( float( pair['raw_zpt'] ) - 31.4 ) )
+            # The light curve is on the common nJy zeropoint; the inst_ columns are on the image's own.
+            njyfac = 10 ** ( -0.4 * ( float( pair['inst_zpt'] ) - 31.4 ) )
             assert float( pair['zpt'] ) == pytest.approx( 31.4 )
-            assert float( pair['flux'] ) == pytest.approx( float( pair['raw_flux'] ) * njyfac, rel=1e-9 )
-            assert float( pair['flux_err'] ) == pytest.approx( float( pair['raw_flux_err'] ) * njyfac, rel=1e-9 )
-            assert float( pair['aperture_flux'] ) == pytest.approx( float( pair['raw_aperture_flux'] ) * njyfac,
+            assert float( pair['flux'] ) == pytest.approx( float( pair['inst_flux'] ) * njyfac, rel=1e-9 )
+            assert float( pair['flux_err'] ) == pytest.approx( float( pair['inst_flux_err'] ) * njyfac, rel=1e-9 )
+            assert float( pair['aperture_flux'] ) == pytest.approx( float( pair['inst_aperture_flux'] ) * njyfac,
                                                                      rel=1e-9 )
-            assert float( pair['mag'] ) == pytest.approx( float( pair['raw_mag'] ) + float( pair['raw_zpt'] ),
+            assert float( pair['mag'] ) == pytest.approx( float( pair['inst_mag'] ) + float( pair['inst_zpt'] ),
                                                           abs=1e-9 )
 
             # The DQ summary is measured on both images, over the pixels within 3 pixels of the object
@@ -240,21 +240,21 @@ def test_pipeline_run( config, object_for_tests, ou2024_image_collection,
         #   change, and empirically they vary by that much.  (Which is
         #   alarming, but what can you do.)
 
-        dflux = float( pairs[0]['raw_flux_err'] )
+        dflux = float( pairs[0]['inst_flux_err'] )
         assert dflux == pytest.approx( 343., rel=0.3 )
         dmag = float( pairs[0]['mag_err'] )
         assert dmag == pytest.approx( 0.5, abs=0.1 )
-        assert float( pairs[0]['raw_aperture_flux'] ) == pytest.approx( 880., abs=0.3*dflux )
-        assert float( pairs[0]['raw_flux'] ) == pytest.approx( 708., abs=0.3*dflux )
-        assert float( pairs[0]['raw_mag'] ) == pytest.approx( -7.1, abs=max( 0.3*dmag, 0.01 ) )
+        assert float( pairs[0]['inst_aperture_flux'] ) == pytest.approx( 880., abs=0.3*dflux )
+        assert float( pairs[0]['inst_flux'] ) == pytest.approx( 708., abs=0.3*dflux )
+        assert float( pairs[0]['inst_mag'] ) == pytest.approx( -7.1, abs=max( 0.3*dmag, 0.01 ) )
 
-        dflux = float( pairs[1]['raw_flux_err'] )
+        dflux = float( pairs[1]['inst_flux_err'] )
         assert dflux == pytest.approx( 335., rel=0.3 )
         dmag = float( pairs[1]['mag_err'] )
         assert dmag == pytest.approx( 0.11, abs=0.1 )
-        assert float( pairs[1]['raw_aperture_flux'] ) == pytest.approx( 4010., abs=0.3*dflux )
-        assert float( pairs[1]['raw_flux'] ) == pytest.approx( 3028., abs=0.3*dflux )
-        assert float( pairs[1]['raw_mag'] ) == pytest.approx( -8.7, abs=max( 0.3*dmag, 0.01 ) )
+        assert float( pairs[1]['inst_aperture_flux'] ) == pytest.approx( 4010., abs=0.3*dflux )
+        assert float( pairs[1]['inst_flux'] ) == pytest.approx( 3028., abs=0.3*dflux )
+        assert float( pairs[1]['inst_mag'] ) == pytest.approx( -8.7, abs=max( 0.3*dmag, 0.01 ) )
 
         # TODO : cleanup output directories!  This is scary if you're using the same
         #   directories for tests and for running... so don't do that... but the
