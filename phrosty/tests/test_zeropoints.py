@@ -1,3 +1,5 @@
+import itertools
+
 import numpy as np
 import pytest
 
@@ -159,7 +161,7 @@ def _catalog( nstars, offset_mag, first=0, seed=7 ):
 @pytest.fixture
 def zp_kwargs( config ):
     zp = config.value( 'photometry.phrosty.zeropoint' )
-    return { k: zp[k] for k in [ 'match_radius_arcsec', 'n_passes', 'nmatch_min', 'ratio_clip', 'flag_mag' ] }
+    return { k: zp[k] for k in [ 'match_radius_arcsec', 'nmatch_min', 'ratio_clip', 'flag_mag' ] }
 
 
 def test_star_zeropoints_corrections( zp_kwargs ):
@@ -188,20 +190,40 @@ def test_star_zeropoints_header_zeropoints( zp_kwargs ):
     assert corr['B'][2]                                 # larger than flag_mag
 
 
-def test_star_zeropoints_tie_through_other_image( zp_kwargs ):
-    # C shares no stars with the reference A, only with B.  C comes before B, so it can only be tied
-    #   to A through B in a second pass.
-    catalogs = { 'A': _catalog( 20, 0. ), 'C': _catalog( 20, 0.02, first=20 ), 'B': _catalog( 40, 0.01 ) }
-    zp_header = { 'A': 25., 'B': 25., 'C': 25. }
+def test_star_zeropoints_tie_through_a_long_chain( zp_kwargs ):
+    # Each image shares 10 stars with the one before it and none with the others, so image F is tied
+    #   to the reference A only through B, C, D and E.  The catalogs are listed from F back to A.
+    offsets = { name: 0.005 * i for i, name in enumerate( 'ABCDEF' ) }
+    catalogs = { name: _catalog( 20, offsets[ name ], first=10 * i )
+                 for i, name in reversed( list( enumerate( 'ABCDEF' ) ) ) }
+    zp_header = dict.fromkeys( catalogs, 25. )
 
     corr = star_zeropoints( catalogs, zp_header, ref_name='A', sci_names=[ 'A' ], **zp_kwargs )
-    assert corr['B'][0] == pytest.approx( 0.01, abs=1e-6 )
-    assert corr['C'][0] == pytest.approx( 0.02, abs=1e-6 )
-    assert corr['C'][1] == 20
 
-    one_pass = dict( zp_kwargs, n_passes=1 )
-    corr = star_zeropoints( catalogs, zp_header, ref_name='A', sci_names=[ 'A' ], **one_pass )
-    assert corr['C'] == ( 0., 0, True )
+    for name in 'ABCDEF':
+        assert corr[ name ][0] == pytest.approx( offsets[ name ], abs=1e-6 )
+    assert [ corr[ name ][1] for name in 'BCDEF' ] == [ 10 ] * 5
+    assert not any( corr[ name ][2] for name in 'ABCDEF' )
+
+
+def test_star_zeropoints_order_does_not_matter( zp_kwargs ):
+    # C shares 10 stars with the reference A and 40 with B, which shares 20 with A.  Each star's flux
+    #   is measured with 1% noise on each image, so tying C to A or through B gives different
+    #   corrections.  C is always tied to B, the image it shares the most stars with.
+    rng = np.random.default_rng( 3 )
+    stars = { 'A': ( 40, 0 ), 'B': ( 50, 20 ), 'C': ( 50, 30 ) }
+    catalogs = {}
+    for name, ( nstars, first ) in stars.items():
+        catalogs[ name ] = _catalog( nstars, 0., first=first )
+        catalogs[ name ][:, 2] *= rng.normal( 1., 0.01, nstars )
+    zp_header = dict.fromkeys( catalogs, 25. )
+
+    results = [ star_zeropoints( { name: catalogs[ name ] for name in order }, zp_header, ref_name='A',
+                                 sci_names=[ 'A' ], **zp_kwargs )
+                for order in itertools.permutations( 'ABC' ) ]
+
+    assert all( corr == results[0] for corr in results )
+    assert results[0]['C'][1] == 40
 
 
 def test_star_zeropoints_no_stars_or_too_few_matches( zp_kwargs ):

@@ -61,11 +61,10 @@ photometry:
       aperture_corr_radius: 8
       # Most stars used per image, brightest first; null means all the usable stars.
       nstars_max: null
-      # Matching stars between images: within match_radius_arcsec, over up to n_passes passes; two images
+      # Matching stars between images: within match_radius_arcsec; two images
       # are tied only with at least nmatch_min matched stars (fewer flags the image); flux ratios more than
       # ratio_clip (in natural log) from the median are left out.
       match_radius_arcsec: 0.25
-      n_passes: 3
       nmatch_min: 8
       ratio_clip: 0.15
 

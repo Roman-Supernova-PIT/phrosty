@@ -249,7 +249,7 @@ class PipelineImage:
 
         The stamp is centered on the pixel holding (x, y), and the PSF
         peak is at the sub-pixel offset (x - x0, y - y0) from the stamp
-        center. 
+        center.
 
         Parameters
         ----------
@@ -860,7 +860,6 @@ class Pipeline:
         corrections = star_zeropoints( catalogs, zp_header, ref_name=images[0].image.name,
                                        sci_names=[ i.image.name for i in self.science_images ],
                                        match_radius_arcsec=zp_cfg['match_radius_arcsec'],
-                                       n_passes=zp_cfg['n_passes'],
                                        nmatch_min=zp_cfg['nmatch_min'],
                                        ratio_clip=zp_cfg['ratio_clip'],
                                        flag_mag=zp_cfg['flag_mag'] )

@@ -43,7 +43,6 @@ photometry:
       aperture_corr_radius: 8
       nstars_max: null
       match_radius_arcsec: 0.25
-      n_passes: 3
       nmatch_min: 8
       ratio_clip: 0.15
 

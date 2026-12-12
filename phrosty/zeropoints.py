@@ -180,29 +180,55 @@ def zeropoint_stars( data, flags, wcs, star_selection, daostarfinder,
     return np.c_[ np.atleast_1d( ra ), np.atleast_1d( dec ), flux_small[good] * aperture_corr ]
 
 
-def _matched_flux_ratios( these_stars, other_stars, match_tol ):
-    """Flux ratios of the stars in these_stars to their nearest star in other_stars, where that is closer than
+def _matched_flux_ratios( stars_1, stars_2, match_tol ):
+    """Flux ratios of the stars in stars_1 to their nearest star in stars_2, where that is closer than
     match_tol (degrees) and has a positive flux."""
-    cos_dec = np.cos( np.radians( np.median( other_stars[:, 1] ) ) )
+    cos_dec = np.cos( np.radians( np.median( stars_2[:, 1] ) ) )
     ratios = []
-    for ra, dec, flux in these_stars:
-        sep = np.hypot( ( other_stars[:, 0] - ra ) * cos_dec, other_stars[:, 1] - dec )
+    for ra, dec, flux in stars_1:
+        sep = np.hypot( ( stars_2[:, 0] - ra ) * cos_dec, stars_2[:, 1] - dec )
         nearest = int( np.argmin( sep ) )
-        if sep[nearest] < match_tol and other_stars[nearest, 2] > 0:
-            ratios.append( flux / other_stars[nearest, 2] )
+        if sep[nearest] < match_tol and stars_2[nearest, 2] > 0:
+            ratios.append( flux / stars_2[nearest, 2] )
     return ratios
 
 
+def _tie( stars_1, stars_2, match_tol, nmatch_min, ratio_clip ):
+    """Median flux ratio of stars_1 to stars_2 and the number of stars it is based on.
+
+    Returns None if fewer than nmatch_min stars match.  Ratios whose
+    natural log differs from that of the median by more than
+    ratio_clip are left out.
+    """
+    ratios = np.asarray( _matched_flux_ratios( stars_1, stars_2, match_tol ) )
+    if len( ratios ) < nmatch_min:
+        return None
+    ratios = ratios[ np.abs( np.log( ratios / np.median( ratios ) ) ) < ratio_clip ]
+    return float( np.median( ratios ) ), len( ratios )
+
+
 def star_zeropoints( catalogs, zp_header, ref_name, sci_names,
-                     match_radius_arcsec, n_passes, nmatch_min, ratio_clip, flag_mag ):
+                     match_radius_arcsec, nmatch_min, ratio_clip, flag_mag ):
     """Find star-based corrections to the header zeropoints of a set of images.
 
     The stars of every image are matched on the sky, within
-    match_radius_arcsec, to those of an image that is already
-    calibrated.  ref_name is the reference; an image that doesn't
-    overlap it enough is tied through any other image that is already
-    calibrated, over up to n_passes passes.  For image i matched to
-    image j,
+    match_radius_arcsec, to those of every other image.  Two images
+    that share at least nmatch_min stars can be tied to each other.
+    ref_name is the reference, and at first the only image that is
+    calibrated.  Then, one image at a time, the image that is not
+    calibrated yet and shares the most stars with an image that is
+    calibrated is tied to that image.  This stops when no image that
+    is not calibrated yet shares nmatch_min stars with one that is.
+
+    So an image that doesn't overlap the reference is tied through
+    other images: if image B shares stars with image A but not with
+    the reference, and A shares stars with the reference, B is tied
+    to A once A is calibrated.  Every image that is linked to the
+    reference through such a chain is calibrated, whatever the order
+    of catalogs.  An image that is not gets no correction (dzp_star
+    is 0, n_zp_stars is 0) and gets zp_flag.
+
+    For image i matched to image j,
 
       dzp_i = dzp_j + zp_j + 2.5 log10( median( f_i / f_j ) ) - zp_i
 
@@ -229,9 +255,6 @@ def star_zeropoints( catalogs, zp_header, ref_name, sci_names,
       match_radius_arcsec: float
         Two stars match if they are closer than this on the sky.
 
-      n_passes: int
-        Most passes over the images, to tie images through others.
-
       nmatch_min: int
         Fewest matched stars needed to tie two images.  An image with
         fewer is flagged.
@@ -251,29 +274,28 @@ def star_zeropoints( catalogs, zp_header, ref_name, sci_names,
         that got no correction has dzp_star = 0.
 
     """
+    match_tol = match_radius_arcsec / 3600.0
+    with_stars = [ name for name, stars in catalogs.items() if len( stars ) > 0 ]
+    all_ties = { ( name, other_name ): _tie( catalogs[ name ], catalogs[ other_name ], match_tol,
+                                             nmatch_min, ratio_clip )
+                 for name in with_stars for other_name in with_stars if name != other_name }
+    ties = { pair: tie for pair, tie in all_ties.items() if tie is not None }
+
     dzp = { ref_name: 0.0 }
     n_matched = { ref_name: len( catalogs.get( ref_name, [] ) ) }
-    match_tol = match_radius_arcsec / 3600.0
-    for _ in range( n_passes ):
-        uncalibrated = [ name for name, stars in catalogs.items() if name not in dzp and len( stars ) > 0 ]
-        for name in uncalibrated:
-            these_stars = catalogs[ name ]
-            best = None
-            calibrated = [ other_name for other_name, stars in catalogs.items()
-                           if other_name in dzp and len( stars ) > 0 ]
-            for other_name in calibrated:
-                ratios = _matched_flux_ratios( these_stars, catalogs[ other_name ], match_tol )
-                if len( ratios ) >= nmatch_min and ( best is None or len( ratios ) > best[1] ):
-                    ratios = np.asarray( ratios )
-                    ratios = ratios[ np.abs( np.log( ratios / np.median( ratios ) ) ) < ratio_clip ]
-                    best = ( float( np.median( ratios ) ), len( ratios ), other_name )
-            if best is not None:
-                flux_ratio, n_stars, other_name = best
-                # Magnitudes agree when -2.5 log10( f_i ) + zp_i == -2.5 log10( f_j ) + zp_j,
-                #   with the true zeropoints.
-                dzp[ name ] = ( dzp[ other_name ] + zp_header[ other_name ]
-                                + 2.5 * np.log10( flux_ratio ) - zp_header[ name ] )
-                n_matched[ name ] = n_stars
+
+    # Each candidate is ( n_stars, name, other_name ): a tie of an image not calibrated yet to one that is.
+    while candidates := [ ( ties[ ( name, other_name ) ][1], name, other_name )
+                          for name, other_name in ties if name not in dzp and other_name in dzp ]:
+        # The most shared stars wins; names break a tie in the count, so that the order of catalogs
+        #   doesn't matter.
+        n_stars, name, other_name = max( candidates )
+        flux_ratio = ties[ ( name, other_name ) ][0]
+        # Magnitudes agree when -2.5 log10( f_i ) + zp_i == -2.5 log10( f_j ) + zp_j,
+        #   with the true zeropoints.
+        dzp[ name ] = ( dzp[ other_name ] + zp_header[ other_name ]
+                        + 2.5 * np.log10( flux_ratio ) - zp_header[ name ] )
+        n_matched[ name ] = n_stars
 
     sci_dzp = [ dzp[ name ] for name in sci_names if name in dzp ]
     median_sci_dzp = float( np.median( sci_dzp ) ) if sci_dzp else 0.0
