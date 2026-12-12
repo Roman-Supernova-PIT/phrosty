@@ -564,7 +564,7 @@ Zeropoint settings:
 * ``photometry.phrosty.zeropoint.dq_halfwidth``: stars with a DQ-flagged pixel within this many pixels of their center (a square box) are left out. The default is 5.
 * ``photometry.phrosty.zeropoint.sky_annulus`` is the inner and outer radius, in pixels, of the sky annulus. The default is ``[12, 20]``.
 * ``photometry.phrosty.zeropoint.aperture_radius`` is the radius, in pixels, of the flux aperture. The default is 4.
-* ``photometry.phrosty.zeropoint.aperture_corr_radius`` is the radius, in pixels, of the larger aperture used for the aperture correction: the median ratio of the fluxes in the two apertures. The default is 8.
+* ``photometry.phrosty.zeropoint.aperture_corr_radius`` is the radius, in pixels, of the larger aperture used for the aperture correction (which is the median ratio of the fluxes in the two apertures). The default is 8. Note that r=8 does not quite enclose all the energy, but this is fine for a relative correction.
 * ``photometry.phrosty.zeropoint.nstars_max`` is the maximum number of stars used per image for zeropointing. The default is ``null``, which uses all the usable stars.
 * ``photometry.phrosty.zeropoint.match_radius_arcsec``: the maximum distance between two stars on two different images for matching, in arcseconds. The default is 0.25.
 * ``photometry.phrosty.zeropoint.nmatch_min`` is the fewest matched stars needed to tie two images. An image with fewer gets ``zp_flag``. The default is 8.
