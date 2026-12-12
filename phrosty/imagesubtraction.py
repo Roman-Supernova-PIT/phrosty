@@ -328,13 +328,9 @@ def sky_subtract( img, ignore_flags, temp_dir=None,
     sigma_clip = SigmaClip(sigma=2.0, maxiters=10)
     threshold = detect_threshold(sky_subtracted_data, n_sigma=20.0, sigma_clip=sigma_clip)
 
-    # Build a mask of pixels that are in the non-linear regime
+    # Build a mask of pixels that are in the non-linear regime so that unsaturated stars
+    # set the ratio.
     mask = np.abs(sky_subtracted_data) > nonlinear_threshold
-    # The matching kernel is fit by unweighted least squares on the masked pixels, so the brightest stars
-    #   set the photometric ratio.  Their cores are DQ-flagged and interpolated over
-    #   (interpolate_over_bad_pixels), and their corrupted wings, spread by cross-convolution with the PSF,
-    #   differ between the two images.  A mask_radius of about the PSF half-width plus the kernel half-width
-    #   keeps those wings out of the fit; mask_dq_cores also removes the DQ-interpolated pixels of bright sources.
     if mask_dq_cores:
         bright = sky_subtracted_data > mask_dq_cores_nsig * rms
         mask = mask | ( bad_flags( origimg.flags, ignore_flags ) & bright )
