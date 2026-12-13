@@ -43,12 +43,19 @@ def test_pipeline_run_simple_gauss1( config ):
     #   VERY careful to restore things after you are done, then you're doing it wrong.
     orig_psf = config.value( 'photometry.phrosty.psf.type' )
     orig_psf_params = config.value( 'photometry.phrosty.psf.params' )
+    orig_nonlinear_threshold = config.value( 'photometry.phrosty.sfft.nonlinear_threshold' )
 
     try:
         config._static = False
         config.set_value( 'photometry.phrosty.psf.type', 'gaussian' )
         # config.set_value( 'photometry.phrosty.psf.params', { 'sigmax': 1., 'sigmay': 1., 'theta': 0. } )
         config.set_value( 'photometry.phrosty.psf.params', { 'sigmax': 2., 'sigmay': 2., 'theta': 0. } )
+        # Every star in these simulated images that is bright enough to be detected also has pixels above the
+        #   default nonlinear_threshold (1000).  sky_subtract grows those pixels by satmask_radius (21), which is
+        #   larger than a source's detection footprint (footprint_radius, 10), so every source would be removed
+        #   from the kernel-fit mask, the mask would be empty, and SFFT couldn't fit a kernel for any pair.  The
+        #   simulated images have no non-linear pixels, so put the threshold above anything in them.
+        config.set_value( 'photometry.phrosty.sfft.nonlinear_threshold', 1e6 )
 
         pip = Pipeline( obj,
                         imgcol,
@@ -71,6 +78,8 @@ def test_pipeline_run_simple_gauss1( config ):
         apresid = []
         plotzpt = 31.4
         lc_obj = Lightcurve( filepath=ltcv, no_base_path=True )
+        # The flux checks below are commented out, so make sure that every pair was measured at all.
+        assert all( lc_obj.lightcurve['success'] )
         for row in lc_obj.lightcurve:
             mjd = row['mjd']
             # We know what the fluxes are supposed to be; see
@@ -91,22 +100,24 @@ def test_pipeline_run_simple_gauss1( config ):
 
             # We don't have errors on aperture sum, so just guess.  It's in
             #   a radius of 4 by default, and the sky noise per pixel is 100.
-            ap_err = np.sqrt( np.pi * 16 * 100. + row['aperture_sum'] )
+            #   That noise is in DN/s, so it is brought to the light curve's nJy here.
+            njyfac = row['aperture_flux'] / row['inst_aperture_flux']
+            ap_err = np.sqrt( np.pi * 16 * 100. + row['inst_aperture_flux'] ) * njyfac
 
             # LA: I stripped the units off of everything below to make the plot work.
             measmjd.append( row['mjd'].value )
             measflux.append( row['flux'].value * plotfluxfac.value )
             resid.append( ( row['flux'].value - expected_flux.value ) * plotfluxfac.value )
             measdflux.append( row['flux_err'].value * plotfluxfac.value )
-            measapflux.append( row['aperture_sum'] * plotfluxfac.value )
-            apresid.append( ( row['aperture_sum'] - expected_flux.value ) * plotfluxfac.value )
+            measapflux.append( row['aperture_flux'] * plotfluxfac.value )
+            apresid.append( ( row['aperture_flux'] - expected_flux.value ) * plotfluxfac.value )
             measapdflux.append( ap_err * plotfluxfac.value )
             if mjd not in trueflux:
                 truemjd.append( mjd.value )
                 trueflux[mjd.value] = expected_flux.value * plotfluxfac.value
 
-            # assert expected_flux == pytest.approx( row['aperture_sum'], abs=2.*ap_err )
-            apchisq += ( ( expected_flux.value - row['aperture_sum'] ) / ap_err ) ** 2
+            # assert expected_flux == pytest.approx( row['aperture_flux'], abs=2.*ap_err )
+            apchisq += ( ( expected_flux.value - row['aperture_flux'] ) / ap_err ) ** 2
 
             # assert expected_flux == pytest.approx( row['flux'], abs=3. * row['flux_err'] )
             chisq += ( ( expected_flux.value - row['flux'].value ) / row['flux_err'] ) ** 2
@@ -152,6 +163,7 @@ def test_pipeline_run_simple_gauss1( config ):
         # Fix the naughty damage we did to config
         config.set_value( 'photometry.phrosty.psf.type', orig_psf )
         config.set_value( 'photometry.phrosty.psf.params', orig_psf_params )
+        config.set_value( 'photometry.phrosty.sfft.nonlinear_threshold', orig_nonlinear_threshold )
         config._static = True
 
 
@@ -175,8 +187,15 @@ def test_pipeline_run( config, object_for_tests, ou2024_image_collection,
         ifp = Table.read(ltcv, format='parquet')
         hdrline = tuple(ifp.columns)
         assert hdrline == ( 'mjd', 'flux', 'flux_err', 'zpt', 'NEA', 'sky_rms', 'observation_id', 'sca',
-                            'pix_x', 'pix_y', 'science_name', 'template_name', 'science_id', 'template_id',
-                            'template_observation_id', 'template_sca', 'aperture_sum', 'mag', 'mag_err', 'success' )
+                            'pix_x', 'pix_y', 'sci_name', 'templ_name', 'sci_id', 'templ_id',
+                            'templ_observation_id', 'templ_sca', 'aperture_flux', 'mag', 'mag_err',
+                            'inst_flux', 'inst_flux_err', 'inst_zpt', 'inst_aperture_flux', 'inst_mag',
+                            'phase_correct', 'kernel_sum', 'star_ratio', 'star_resid', 'n_check_stars',
+                            'zpt_header', 'dzp_star', 'n_zp_stars', 'zp_flag',
+                            'sci_flags_center', 'sci_flags_or', 'sci_flags_npix_any', 'sci_flags_npix_bad',
+                            'sci_flags_npix', 'sci_npix_nonfinite',
+                            'templ_flags_center', 'templ_flags_or', 'templ_flags_npix_any', 'templ_flags_npix_bad',
+                            'templ_flags_npix', 'templ_npix_nonfinite', 'dq_flag', 'success' )
         assert len(ifp) == 2
 
         pairs = []
@@ -187,13 +206,31 @@ def test_pipeline_run( config, object_for_tests, ou2024_image_collection,
             assert float(pair['mjd']) == pytest.approx( img.mjd, abs=1e-3 )
             assert int(pair['observation_id']) == int(img.observation_id)
             assert int(pair['sca']) == int(img.sca)
-            assert int(pair['template_observation_id']) == int(one_ou2024_template_image.observation_id)
-            assert int(pair['template_sca']) == int(one_ou2024_template_image.sca)
+            assert int(pair['templ_observation_id']) == int(one_ou2024_template_image.observation_id)
+            assert int(pair['templ_sca']) == int(one_ou2024_template_image.sca)
             # NOTE: THE ZEROPOINT CHECK IS COMMENTED OUT UNTIL THE SNAPPL ZEROPOINT STUFF
             # IS MORE COMPLETE. We can't really check zeropoint at this time because it
             # doesn't make sense to check it if we aren't sure how we are handling
             # zeropoints yet.
             # assert float(pair['zpt']) == pytest.approx( 32.6617, abs=0.0001 )
+
+            # The light curve is on the common nJy zeropoint; the inst_ columns are on the image's own.
+            njyfac = 10 ** ( -0.4 * ( float( pair['inst_zpt'] ) - 31.4 ) )
+            assert float( pair['zpt'] ) == pytest.approx( 31.4 )
+            assert float( pair['flux'] ) == pytest.approx( float( pair['inst_flux'] ) * njyfac, rel=1e-9 )
+            assert float( pair['flux_err'] ) == pytest.approx( float( pair['inst_flux_err'] ) * njyfac, rel=1e-9 )
+            assert float( pair['aperture_flux'] ) == pytest.approx( float( pair['inst_aperture_flux'] ) * njyfac,
+                                                                     rel=1e-9 )
+            assert float( pair['mag'] ) == pytest.approx( float( pair['inst_mag'] ) + float( pair['inst_zpt'] ),
+                                                          abs=1e-9 )
+
+            # The DQ summary is measured on both images, over the pixels within 3 pixels of the object
+            #   (about pi * 3**2 of them, depending on where in its pixel the object is).
+            for prefix in ( 'sci', 'templ' ):
+                assert int( pair[ f'{prefix}_flags_npix' ] ) == pytest.approx( np.pi * 9, abs=4 )
+                assert 0 <= int( pair[ f'{prefix}_flags_npix_bad' ] ) <= int( pair[ f'{prefix}_flags_npix_any' ] )
+            assert bool( pair['dq_flag'] ) == ( int( pair['sci_flags_npix_bad'] ) > 0
+                                                or int( pair['templ_flags_npix_bad'] ) > 0 )
 
         # Tests aren't exactly reproducible from one run to the next,
         #   because the OU24 classes have random numbers in them, and we aren't
@@ -203,21 +240,21 @@ def test_pipeline_run( config, object_for_tests, ou2024_image_collection,
         #   change, and empirically they vary by that much.  (Which is
         #   alarming, but what can you do.)
 
-        dflux = float( pairs[0]['flux_err'] )
+        dflux = float( pairs[0]['inst_flux_err'] )
         assert dflux == pytest.approx( 343., rel=0.3 )
         dmag = float( pairs[0]['mag_err'] )
         assert dmag == pytest.approx( 0.5, abs=0.1 )
-        assert float( pairs[0]['aperture_sum'] ) == pytest.approx( 880., abs=0.3*dflux )
-        assert float( pairs[0]['flux'] ) == pytest.approx( 708., abs=0.3*dflux )
-        assert float( pairs[0]['mag'] ) == pytest.approx( -7.1, abs=max( 0.3*dmag, 0.01 ) )
+        assert float( pairs[0]['inst_aperture_flux'] ) == pytest.approx( 880., abs=0.3*dflux )
+        assert float( pairs[0]['inst_flux'] ) == pytest.approx( 708., abs=0.3*dflux )
+        assert float( pairs[0]['inst_mag'] ) == pytest.approx( -7.1, abs=max( 0.3*dmag, 0.01 ) )
 
-        dflux = float( pairs[1]['flux_err'] )
+        dflux = float( pairs[1]['inst_flux_err'] )
         assert dflux == pytest.approx( 335., rel=0.3 )
         dmag = float( pairs[1]['mag_err'] )
         assert dmag == pytest.approx( 0.11, abs=0.1 )
-        assert float( pairs[1]['aperture_sum'] ) == pytest.approx( 4010., abs=0.3*dflux )
-        assert float( pairs[1]['flux'] ) == pytest.approx( 3028., abs=0.3*dflux )
-        assert float( pairs[1]['mag'] ) == pytest.approx( -8.7, abs=max( 0.3*dmag, 0.01 ) )
+        assert float( pairs[1]['inst_aperture_flux'] ) == pytest.approx( 4010., abs=0.3*dflux )
+        assert float( pairs[1]['inst_flux'] ) == pytest.approx( 3028., abs=0.3*dflux )
+        assert float( pairs[1]['inst_mag'] ) == pytest.approx( -8.7, abs=max( 0.3*dmag, 0.01 ) )
 
         # TODO : cleanup output directories!  This is scary if you're using the same
         #   directories for tests and for running... so don't do that... but the
@@ -391,8 +428,8 @@ def test_nan_handling( config, object_for_tests, ou2024_image_collection,
 
         lc_obj = Lightcurve( filepath=ltcv, no_base_path=True )
         lc = lc_obj.lightcurve
-        nanrow = lc[lc['science_name'] == nan_image.name]
-        goodrow = lc[lc['science_name'] == two_ou2024_science_images[1].name]
+        nanrow = lc[lc['sci_name'] == nan_image.name]
+        goodrow = lc[lc['sci_name'] == two_ou2024_science_images[1].name]
         assert len(lc) == 2
         assert np.isnan(nanrow['flux'][0].value)
         assert not np.isnan(goodrow['flux'][0].value)
@@ -442,3 +479,24 @@ def test_band_mapping( config, object_for_tests, ou2024_image_collection,
                         catchfailures=True)
 
         assert pip.band == 'F106'
+
+
+def test_output_dirs_per_object( config, ou2024_image_collection, template_csv, two_science_csv ):
+    # Output file names don't include the object, so two objects on the same images must write
+    #   to different directories, or they overwrite each other's stamps and difference images (#253).
+    obj_a = DiaObject.find_objects( collection='manual', name='obj_a', ra=7.551, dec=-44.807 )[0]
+    obj_b = DiaObject.find_objects( collection='manual', name='obj_b', ra=7.552, dec=-44.808 )[0]
+    dev_storage = pathlib.Path( config.value( 'system.paths.dev_storage' ) ) / 'phrosty'
+
+    pip_a = Pipeline( obj_a, ou2024_image_collection, 'Y106',
+                      science_csv=two_science_csv, template_csv=template_csv, oid='obj_a' )
+    pip_b = Pipeline( obj_b, ou2024_image_collection, 'Y106',
+                      science_csv=two_science_csv, template_csv=template_csv )
+
+    # With oid, the subdirectory is named after it; without, after diaobj.id.
+    assert pip_a.dia_out_dir == dev_storage / 'dia_out_dir' / 'obj_a'
+    assert pip_a.intermediate_dir == dev_storage / 'intermediate' / 'obj_a'
+    assert pip_b.dia_out_dir == dev_storage / 'dia_out_dir' / str( obj_b.id )
+    assert pip_b.intermediate_dir == dev_storage / 'intermediate' / str( obj_b.id )
+    for path in [ pip_a.dia_out_dir, pip_a.intermediate_dir, pip_b.dia_out_dir, pip_b.intermediate_dir ]:
+        assert path.is_dir()

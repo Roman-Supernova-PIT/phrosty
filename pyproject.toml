@@ -19,6 +19,7 @@ classifiers = [
 dependencies = [
   "matplotlib",
   "nvtx",
+  "photutils>=3.0",
   "roman-snpit-snappl>=0.51.0,<1.0.0",
   "sfft-romansnpit>=1.6.4.dev13",
 ]

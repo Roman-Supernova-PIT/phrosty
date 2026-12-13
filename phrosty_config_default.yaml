@@ -17,10 +17,103 @@ photometry:
     sfft:
       radius_cut_detmask: 2
       kerpolyorder: 2
-      # Extra keyword arguments for sfft's SpaceSFFT_Flow, e.g. {GKerHW: 2}.
-      # Empty means SFFT's own defaults.
-      sfft_kwargs: {}
+      # Extra keyword arguments for sfft's SpaceSFFT_Flow.  GKerHW is the matching kernel's half-width in
+      # pixels (SFFT's own default is 9).  Empty means SFFT's own defaults.
+      sfft_kwargs: {GKerHW: 2}
+      # Radius (px) by which pixels above the non-linear threshold are grown before they are removed from the
+      # kernel-fit mask.  About the PSF stamp half-width plus the kernel half-width keeps the corrupted wings of
+      # saturated stars out of SFFT's photometric-ratio fit.  (phrosty used 5 before this was a setting.)
+      satmask_radius: 21
+      # Also remove DQ-flagged (interpolated) pixels inside detected sources from the kernel-fit mask.
+      mask_dq_cores: true
+      # With mask_dq_cores, DQ-flagged pixels brighter than this many sky RMS count as bright-source cores.
+      mask_dq_cores_nsig: 20.0
+      # Sky-subtracted pixels brighter than this (in the image's units, DN/s) count as non-linear: they are grown
+      # by satmask_radius and removed from the kernel-fit mask.
+      nonlinear_threshold: 1000
+      # Radius (px) by which each detected source is grown to make the kernel-fit (detection) mask.
+      footprint_radius: 10
+
+    # DQ flags.  Every flag counts as bad except those in ignore_flags (names from roman_datamodels.dqflags.pixel).
+    # Bad pixels are filled with their nearest good neighbor before subtraction, and stars with bad pixels are
+    # left out of the zeropoint and health checks.  The list is sidecar's, plus UNRELIABLE_SLOPE.  The light curve
+    # records the flags within flag_radius px of the object; dq_flag is set when the science or the template image
+    # has more than flag_npix_max bad pixels there.
+    dq:
+      ignore_flags: [WARM, LOW_QE, PERSISTENCE, JUMP_DET, UNRELIABLE_SLOPE]
+      flag_radius: 3
+      flag_npix_max: 0
+
+    # Per-exposure zeropoint check against field stars (always recorded when star_check is true);
+    # star_calibrate applies the star-based correction to the light-curve zpt.
+    zeropoint:
+      star_check: true
+      star_calibrate: false
+      # Flag an exposure whose star-based correction is larger than this (mag).
+      flag_mag: 0.03
+      # Star photometry for the zeropoint check: stars closer than edge_border px to the edge, or with a
+      # DQ-flagged pixel within dq_halfwidth px, are left out.  Fluxes use an aperture of aperture_radius px
+      # with a sky_annulus [inner, outer] px, corrected to aperture_corr_radius px.
+      edge_border: 30
+      dq_halfwidth: 5
+      sky_annulus: [12, 20]
+      aperture_radius: 4
+      aperture_corr_radius: 8
+      # Most stars used per image, brightest first; null means all the usable stars.
+      nstars_max: null
+      # Matching stars between images: within match_radius_arcsec; two images
+      # are tied only with at least nmatch_min matched stars (fewer flags the image); flux ratios more than
+      # ratio_clip (in natural log) from the median are left out.
+      match_radius_arcsec: 0.25
+      nmatch_min: 8
+      ratio_clip: 0.15
+
+    # Subtraction health check: kernel sum and a star-based photometric ratio / residue check in the
+    # light curve.  Stars closer than edge_border px to the edge, without template coverage within
+    # coverage_halfwidth px, or with a DQ-flagged pixel within dq_halfwidth px in either image, are left out.
+    # Fluxes use an aperture of aperture_radius px with a sky_annulus [inner, outer] px; with no more than
+    # sky_npix_min sky pixels, the sky is taken as 0.
+    diagnostics:
+      health_check: true
+      edge_border: 40
+      coverage_halfwidth: 12
+      dq_halfwidth: 4
+      sky_annulus: [15, 25]
+      sky_npix_min: 20
+      aperture_radius: 5
+      # Most stars used per science/template pair, brightest first.
+      nstars_max: 80
+
+    # How isolated, unsaturated field stars are picked, for the zeropoint check and the subtraction health check.
+    star_selection:
+      # Detection threshold, in units of the background standard deviation.
+      detect_threshold_nsig: 30.0
+      # Stars with a higher peak are left out, as they may be non-linear.
+      saturation_max: 500.0
+      # A star is used only if its aperture flux is more than this many background standard deviations.
+      bright_enough: 50.0
+      # Fewest usable stars needed for a result.
+      nstars_min: 5
+      # Stars with another star closer than this (px) are left out.
+      isolation_radius: 15
+      # The background is estimated from the middle of the image, leaving out bkg_stats_border (a fraction)
+      # of each side and using every bkg_stats_step-th pixel, sigma-clipped at bkg_stats_sigma.
+      bkg_stats_border: 0.125
+      bkg_stats_step: 4
+      bkg_stats_sigma: 3.0
+
+    # Keyword arguments for photutils' DAOStarFinder, which finds those stars.  The detection threshold is
+    # star_selection.detect_threshold_nsig times the background standard deviation.
+    daostarfinder:
+      fwhm: 2.0
+      sharpness_range: [0.2, 1.0]
+      roundness_range: [-0.5, 0.5]
+      exclude_border: true
 
     psf:
       type: gaussian
       params: {'sigmax': 0.43, 'sigmay': 0.43}
+      # Fit the difference image with the decorrelated PSF rendered at the object's sub-pixel position
+      # (science stamp at that phase, cross-convolved with the template PSF, decorrelated) centered on the integer
+      # pixel, instead of interpolating the native-sampled decorr_psf to the fractional position.
+      phase_correct: true

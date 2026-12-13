@@ -22,8 +22,11 @@ import fitsio
 
 # Imports INTERNAL
 import phrosty
-from phrosty.imagesubtraction import interpolate_over_bad_pixels, sky_subtract, stampmaker
+from phrosty.diagnostics import subtraction_health
+from phrosty.imagesubtraction import ( DQ_STATS_KEYS, dq_aperture_stats, dq_flagged, interpolate_over_bad_pixels,
+                                        sky_subtract, stampmaker )
 from phrosty.utils import ImageLookupError, band_aliases, map_band, managed_pool, rss_report
+from phrosty.zeropoints import NJY_ZEROPOINT, star_zeropoints, to_njy, zeropoint_stars
 from sfft.SpaceSFFTFlow import SpaceSFFT_Flow
 from snappl.dbclient import SNPITDBClient
 from snappl.diaobject import DiaObject
@@ -130,6 +133,14 @@ class PipelineImage:
 
         # Always save and output these
         self.decorr_psf_path = {}
+        self.decorr_psf_phase_path = {}   # decorrelated PSF rendered at the object's sub-pixel position
+        self.phase_xy = {}                # (x, y) of the object in this image used for that rendering
+        self.subdiag = {}                 # subtraction health checks per template (kernel sum, star residue)
+        self.dzp_star = 0.0               # star-based zeropoint correction (mag) relative to the ensemble
+        self.n_zp_stars = 0
+        self.zp_flag = False
+        # DQ flags at the object (phrosty.imagesubtraction.dq_aperture_stats); 0 until measured
+        self.dq_stats = dict.fromkeys( DQ_STATS_KEYS, 0 )
         self.decorr_zptimg_path = {}
         self.decorr_diff_path = {}
         self.zpt_stamp_path = {}
@@ -152,11 +163,16 @@ class PipelineImage:
         self.fail_info_indiv = f'{image.band} {image.observation_id} {image.sca}'
         self.failure_location = None
 
-    def run_sky_subtract( self, mp=True ):
-        """Run sky subtraction using photutils.
+    def run_sky_subtract( self, ra, dec, mp=True ):
+        """Run sky subtraction using photutils, and summarize the DQ flags at the object.
+
+        The DQ summary is made here because the image's flags are in
+        memory now; the images are freed before the photometry.
 
         Parameters
         ----------
+        ra, dec : float
+            Position of the object, in degrees.
         mp : bool, optional
             Toggle multiprocessing, by default True
 
@@ -164,11 +180,23 @@ class PipelineImage:
         -------
         tuple
             Tuple containing sky subtracted image, detection
-            mask array, and sky RMS value.
-            Output of phrosty.imagesubtraction.sky_subtract().
+            mask array, and sky RMS value (the output of
+            phrosty.imagesubtraction.sky_subtract()), followed by the
+            output of phrosty.imagesubtraction.dq_aperture_stats().
         """
         try:
-            return sky_subtract( self.image, temp_dir=self.temp_dir )
+            ignore_flags = self.config.value( 'photometry.phrosty.dq.ignore_flags' )
+            sfft_cfg = self.config.value( 'photometry.phrosty.sfft' )
+            skysub = sky_subtract( self.image, ignore_flags, temp_dir=self.temp_dir,
+                                   nonlinear_threshold=sfft_cfg['nonlinear_threshold'],
+                                   footprint_radius=sfft_cfg['footprint_radius'],
+                                   mask_radius=sfft_cfg['satmask_radius'],
+                                   mask_dq_cores=sfft_cfg['mask_dq_cores'],
+                                   mask_dq_cores_nsig=sfft_cfg['mask_dq_cores_nsig'] )
+            x, y = self.image.get_wcs().world_to_pixel( ra, dec )
+            dq_stats = dq_aperture_stats( self.image.data, self.image.noise, self.image.flags, x, y,
+                                          self.config.value( 'photometry.phrosty.dq.flag_radius' ), ignore_flags )
+            return ( *skysub, dq_stats )
         except Exception as ex:
             self.failure_location = 'skysub'
             SNLogger.exception( ex )
@@ -176,7 +204,7 @@ class PipelineImage:
 
     def save_sky_subtract_info( self, info ):
         """Saves the sky-subtracted image, detection mask array,
-        and sky RMS values to attributes.
+        sky RMS value and DQ summary at the object to attributes.
 
         Parameters
         ----------
@@ -188,6 +216,59 @@ class PipelineImage:
         self.skysub_img = info[0]
         self.detmask_img = info[1]
         self.skyrms = info[2]
+        self.dq_stats = info[3]
+
+    def get_psf_object( self, x, y ):
+        """Get and cache the snappl PSF object for this image.
+
+        Parameters
+        ----------
+          x, y: float
+            Pixel position passed to snappl.psf.PSF.get_psf_object()
+            when the object is made.  Ignored once the object exists.
+
+        Returns
+        -------
+          snappl.psf.PSF
+
+        """
+        if self.psfobj is None:
+            psftype = self.config.value( 'photometry.phrosty.psf.type' )
+            # Some PSF types (e.g. STPSF) need no parameters, so params is optional
+            # (missing, or present but empty, both mean no parameters).
+            psfparams = self.config.value( 'photometry.phrosty.psf.params', default={} ) or {}
+            self.psfobj = PSF.get_psf_object( psftype, x=x, y=y,
+                                            band=self.image.band,
+                                            observation_id=self.image.observation_id,
+                                            sca=self.image.sca,
+                                            **psfparams )
+        return self.psfobj
+
+    def get_phase_stamp( self, x, y ):
+        """Get a PSF stamp for a point source at (x, y) on the pixel grid.
+
+        The stamp is centered on the pixel holding (x, y), and the PSF
+        peak is at the sub-pixel offset (x - x0, y - y0) from the stamp
+        center.
+
+        Parameters
+        ----------
+          x, y: float
+            Position of the object on this image, in pixels.
+
+        Returns
+        -------
+          stamp: np.array
+            The PSF stamp, normalized to sum to 1.
+
+          x0, y0: int
+            The pixel the stamp is centered on.
+
+        """
+        x0 = int( np.floor( x + 0.5 ) )
+        y0 = int( np.floor( y + 0.5 ) )
+        stamp = self.get_psf_object( x, y ).get_stamp( x, y, x0=x0, y0=y0 )
+        return stamp / np.sum( stamp ), x0, y0
 
     def get_psf( self, ra, dec ):
         """Get the at the right spot on the image.
@@ -212,18 +293,7 @@ class PipelineImage:
             x = float( np.floor( x + 0.5 ) )
             y = float( np.floor( y + 0.5 ) )
 
-            if self.psfobj is None:
-                psftype = self.config.value( 'photometry.phrosty.psf.type' )
-                # Some PSF types (e.g. STPSF) need no parameters, so params is optional
-                # (missing, or present but empty, both mean no parameters).
-                psfparams = self.config.value( 'photometry.phrosty.psf.params', default={} ) or {}
-                self.psfobj = PSF.get_psf_object( psftype, x=x, y=y,
-                                                band=self.image.band,
-                                                observation_id=self.image.observation_id,
-                                                sca=self.image.sca,
-                                                **psfparams )
-
-            stamp = self.psfobj.get_stamp( x, y )
+            stamp = self.get_psf_object( x, y ).get_stamp( x, y )
             if self.keep_intermediate:
                 outfile = self.save_dir / f"psf_{self.image.name}.fits"
                 fitsio.write( outfile, stamp, clobber=True )
@@ -308,6 +378,9 @@ class Pipeline:
              Object ID. This is probably a temporary argument. It is only used
              if diaobj is None, and is really only used to build a filepath
              without "None" in it when saving the light curve parquet file.
+             It also names the subdirectory of dia_out_dir and intermediate
+             that this object's files are written to; if oid is None, the
+             subdirectory is named after diaobj.id.
 
            ltcv_prov_tag: str
              Provenance tag for light curve. Required to use SN PIT database.
@@ -338,11 +411,15 @@ class Pipeline:
         self.band = map_band(band)
         self.oid = oid
 
+        # Output and intermediate file names don't include the object, so each object gets its own
+        #   subdirectory; otherwise two objects on the same science/template pair overwrite each
+        #   other's files (#253).
+        object_subdir = str( self.oid ) if self.oid is not None else str( self.diaobj.id )
         self.dia_out_dir = pathlib.Path( self.config.value( 'system.paths.dev_storage' ) ) / \
-                                         'phrosty' / 'dia_out_dir'
+                                         'phrosty' / 'dia_out_dir' / object_subdir
         self.dia_out_dir.mkdir( exist_ok=True, parents=True )
         self.intermediate_dir = pathlib.Path( self.config.value( 'system.paths.dev_storage' ) ) / \
-                                              'phrosty' / 'intermediate'
+                                              'phrosty' / 'intermediate' / object_subdir
         self.intermediate_dir.mkdir( exist_ok=True, parents=True )
         self.temp_dir_parent = pathlib.Path( self.config.value( 'system.paths.temp_dir' ) )
         self.temp_dir = self.temp_dir_parent / str(uuid.uuid1())
@@ -356,12 +433,15 @@ class Pipeline:
         self.catchfailures = catchfailures
         self.failures = {'get_image': [],
                          'skysub': [],
+                         'star_zeropoints': [],
                          'get_psf': [],
                          'align_and_preconvolve': [],
                          'find_decorrelation': [],
+                         'subtraction_health': [],
                          'subtract': [],
                          'variance': [],
                          'apply_decorrelation': [],
+                         'make_phase_psf': [],
                          'make_stamps': []}
 
         if ( science_images is None) == ( science_csv is None ):
@@ -557,7 +637,7 @@ class Pipeline:
         if self.nprocs > 1:
             with managed_pool( self.nprocs, wait_label='skysub_wait' ) as pool:
                 for img in all_imgs:
-                    pool.apply_async( img.run_sky_subtract, (), {},
+                    pool.apply_async( img.run_sky_subtract, (self.diaobj.ra, self.diaobj.dec), {},
                                       callback=img.save_sky_subtract_info,
                                       error_callback=partial(log_error, img) )
 
@@ -569,7 +649,7 @@ class Pipeline:
         else:
             for img in all_imgs:
                 try:
-                    img.save_sky_subtract_info( img.run_sky_subtract( mp=False ) )
+                    img.save_sky_subtract_info( img.run_sky_subtract( self.diaobj.ra, self.diaobj.dec, mp=False ) )
                 except Exception as e:
                     SNLogger.error( f'Sky subtraction failure on {img.image.path}: {e}.' )
                     img.failure_location = 'skysub'
@@ -642,7 +722,8 @@ class Pipeline:
         hdr_sci.insert( 'NAXIS', ('NAXIS1', sci_image.image.data.shape[1] ), after=True )
         hdr_sci.insert( 'NAXIS1', ('NAXIS2', sci_image.image.data.shape[0] ), after=True )
         data_sci = sci_image.skysub_img.data
-        noise_sci, _ = interpolate_over_bad_pixels(sci_image.image.noise, sci_image.image.flags)
+        ignore_flags = self.config.value( 'photometry.phrosty.dq.ignore_flags' )
+        noise_sci, _ = interpolate_over_bad_pixels(sci_image.image.noise, sci_image.image.flags, ignore_flags)
         var_sci = noise_sci ** 2
 
         hdr_templ = templ_image.image.get_wcs().get_astropy_wcs().to_header( relax=True )
@@ -650,7 +731,7 @@ class Pipeline:
         hdr_templ.insert( 'NAXIS', ('NAXIS1', templ_image.image.data.shape[1] ), after=True )
         hdr_templ.insert( 'NAXIS1', ('NAXIS2', templ_image.image.data.shape[0] ), after=True )
         data_templ = templ_image.skysub_img.data
-        noise_templ, _ = interpolate_over_bad_pixels(templ_image.image.noise, templ_image.image.flags)
+        noise_templ, _ = interpolate_over_bad_pixels(templ_image.image.noise, templ_image.image.flags, ignore_flags)
         var_templ = noise_templ ** 2
 
         sci_psf = sci_image.psf_data
@@ -689,7 +770,148 @@ class Pipeline:
 
         return sfftifier
 
-    def phot_at_coords( self, img, psf, pxcoords=(50, 50), ap_r=3 ):
+    def make_phase_psf( self, sfftifier, sci_image ):
+        """Make the decorrelated photometry PSF at the DiaObject's sub-pixel position.
+
+        The science PSF is rendered at the object's sub-pixel position,
+        cross-convolved with the resampled template PSF, and filtered
+        with the decorrelation kernel.  This is the same chain SFFT uses
+        to go from PSF_Ctarget to decorr_psf, except that decorr_psf is
+        rendered with no sub-pixel offset.
+
+        Parameters
+        ----------
+          sfftifier: SpaceSFFT_Flow
+            The SFFT object for this science/template pair, after
+            find_decorrelation() has run.
+
+          sci_image: phrosty.pipeline.PipelineImage
+            The science image.
+
+        Returns
+        -------
+          decorr_psf: np.array
+            The decorrelated PSF stamp.
+
+          x, y: float
+            Position of the DiaObject on the science image, in pixels.
+
+          x0, y0: int
+            The pixel the stamp is centered on.
+
+        """
+        x, y = sci_image.image.get_wcs().world_to_pixel( self.diaobj.ra, self.diaobj.dec )
+        x, y = float( x ), float( y )
+        stamp, x0, y0 = sci_image.get_phase_stamp( x, y )
+        op = sfftifier.op
+        stamp_sfft = op.ascontiguousarray( op.asarray( op.transpose_if_needed( stamp ) ), dtype=np.float64 )
+        conv_stamp = op.FFT_CONVOLVE( stamp_sfft, sfftifier.PSF_resamp_object, PAD_FILL_VALUE=0.0,
+                                      NAN_FILL_VALUE=None, NORMALIZE_KERNEL=True, FORCE_OUTPUT_C_CONTIGUOUS=True )
+        decorr_psf = op.asnumpy( sfftifier.apply_decorrelation( conv_stamp ) )
+        return decorr_psf, x, y, x0, y0
+
+    def star_zeropoints( self ):
+        """Check each image's header zeropoint against field stars.
+
+        See phrosty.zeropoints.zeropoint_stars() and
+        phrosty.zeropoints.star_zeropoints().  Sets dzp_star,
+        n_zp_stars, and zp_flag on every image that hasn't failed.  The
+        first science image is the reference.
+
+        If an image's stars can't be measured, that image gets no
+        correction and is flagged (zp_flag True), but it still goes on
+        to subtraction and photometry.  With catchfailures, the failure
+        is recorded in self.failures['star_zeropoints']; otherwise it is
+        raised.
+
+        """
+        images = [ i for i in self.science_images + self.template_images if i.failure_location is None ]
+        if len( images ) < 2:
+            SNLogger.info( "Fewer than two images, so no star zeropoint check." )
+            return
+
+        zp_cfg = self.config.value( 'photometry.phrosty.zeropoint' )
+        star_selection = self.config.value( 'photometry.phrosty.star_selection' )
+        daostarfinder = self.config.value( 'photometry.phrosty.daostarfinder' )
+
+        catalogs = {}
+        zp_header = {}
+        for pimg in images:
+            name = pimg.image.name
+            try:
+                zp_header[ name ] = float( pimg.image.get_zeropoint() )
+                catalogs[ name ] = zeropoint_stars( pimg.skysub_img.data, pimg.image.flags, pimg.image.get_wcs(),
+                                                    star_selection, daostarfinder,
+                                                    edge_border=zp_cfg['edge_border'],
+                                                    dq_halfwidth=zp_cfg['dq_halfwidth'],
+                                                    ignore_flags=self.config.value(
+                                                        'photometry.phrosty.dq.ignore_flags' ),
+                                                    sky_annulus=zp_cfg['sky_annulus'],
+                                                    aperture_radius=zp_cfg['aperture_radius'],
+                                                    aperture_corr_radius=zp_cfg['aperture_corr_radius'],
+                                                    nstars_max=zp_cfg['nstars_max'] )
+            except Exception as e:
+                SNLogger.error( f'Star zeropoint failure on {pimg.image.path}: {e}.' )
+                if not self.catchfailures:
+                    raise
+                self.failures['star_zeropoints'].append( pimg.fail_info_indiv )
+                catalogs[ name ] = np.zeros( ( 0, 3 ) )
+
+        corrections = star_zeropoints( catalogs, zp_header, ref_name=images[0].image.name,
+                                       sci_names=[ i.image.name for i in self.science_images ],
+                                       match_radius_arcsec=zp_cfg['match_radius_arcsec'],
+                                       nmatch_min=zp_cfg['nmatch_min'],
+                                       ratio_clip=zp_cfg['ratio_clip'],
+                                       flag_mag=zp_cfg['flag_mag'] )
+        for pimg in images:
+            name = pimg.image.name
+            pimg.dzp_star, pimg.n_zp_stars, pimg.zp_flag = corrections[ name ]
+            header = f"{zp_header[ name ]:.4f}" if name in zp_header else "unknown"
+            SNLogger.info( f"star zeropoint: {name}: header {header}, "
+                           f"star correction {pimg.dzp_star:+.4f} mag "
+                           f"({pimg.n_zp_stars} stars){'  FLAG' if pimg.zp_flag else ''}" )
+
+    def subtraction_health( self, sfftifier, sci_image, templ_image ):
+        """Check the subtraction's photometric ratio against stars.
+
+        Reads the photometry.phrosty.diagnostics, star_selection, and
+        daostarfinder config settings and calls
+        phrosty.diagnostics.subtraction_health(); see there.
+
+        Parameters
+        ----------
+          sfftifier: SpaceSFFT_Flow
+            The SFFT object for this science/template pair, after
+            find_decorrelation() has run.
+
+          sci_image: phrosty.pipeline.PipelineImage
+            The science image.
+
+          templ_image: phrosty.pipeline.PipelineImage
+            The template image.
+
+        Returns
+        -------
+          results: dict
+            See phrosty.diagnostics.subtraction_health().
+
+        """
+        diag_cfg = self.config.value( 'photometry.phrosty.diagnostics' )
+        return subtraction_health( sfftifier,
+                                   sci_image.image.flags, sci_image.image.get_wcs(),
+                                   templ_image.image.flags, templ_image.image.get_wcs(),
+                                   self.config.value( 'photometry.phrosty.star_selection' ),
+                                   self.config.value( 'photometry.phrosty.daostarfinder' ),
+                                   edge_border=diag_cfg['edge_border'],
+                                   coverage_halfwidth=diag_cfg['coverage_halfwidth'],
+                                   dq_halfwidth=diag_cfg['dq_halfwidth'],
+                                   ignore_flags=self.config.value( 'photometry.phrosty.dq.ignore_flags' ),
+                                   sky_annulus=diag_cfg['sky_annulus'],
+                                   sky_npix_min=diag_cfg['sky_npix_min'],
+                                   aperture_radius=diag_cfg['aperture_radius'],
+                                   nstars_max=diag_cfg['nstars_max'] )
+
+    def phot_at_coords( self, img, psf, pxcoords=(50, 50), ap_r=3, fitcoords=None ):
         """Do photometry at forced set of pixel coordinates.
 
         Parameters
@@ -706,15 +928,21 @@ class Pipeline:
           ap_r: float
             Radius of aperture.
 
+          fitcoords: tuple of (float, float), default None
+            If given, the PSF fit is centered here instead of at
+            pxcoords.  Used with photometry.phrosty.psf.phase_correct,
+            where the PSF already has the object's sub-pixel offset, so
+            the fit is centered on the integer pixel.
+
         Returns
         -------
           results: dict
             Keys and values are:
-            * 'aperture_sum': flux in aperture of radius ap_r
-            * 'flux_fit': flux from PSF photometry
-            * 'flux_fit_err': uncertainty on flux_fit
-            * 'mag_fit': instrumental magnitude (i.e. no zeropoint) from flux_fit
-            * 'mag_fit_err': uncertainty on mag_fit
+            * 'inst_aperture_flux': flux in aperture of radius ap_r, in the image's units
+            * 'inst_flux': flux from PSF photometry, in the image's units
+            * 'inst_flux_err': uncertainty on inst_flux
+            * 'inst_mag': instrumental magnitude (i.e. no zeropoint) from inst_flux
+            * 'mag_err': uncertainty on inst_mag
 
             All values are floats.
 
@@ -724,6 +952,10 @@ class Pipeline:
         init.rename_column( 'aperture_sum', 'flux_init' )
         init.rename_column( 'x_center', 'x_init' )
         init.rename_column( 'y_center', 'y_init' )
+        if fitcoords is not None:
+            # The PSF already has the object's sub-pixel offset, so center the fit on the integer pixel.
+            init['x_init'] = [ float( fitcoords[0] ) ]
+            init['y_init'] = [ float( fitcoords[1] ) ]
         final = img.psf_phot( init_params=init,
                               psf=psf,
                               forced_phot=True
@@ -736,16 +968,17 @@ class Pipeline:
         # Debug LNA 20251202
         # self.resid_img = resid_img
 
-        flux = final['flux_fit'][0]
-        flux_err = final['flux_err'][0]
-        mag = -2.5 * np.log10(final["flux_fit"][0])
+        inst_flux = final['flux_fit'][0]
+        inst_flux_err = final['flux_err'][0]
+        inst_mag = -2.5 * np.log10(final["flux_fit"][0])
         mag_err = (2.5 / np.log(10)) * np.abs(final["flux_err"][0] / final["flux_fit"][0])
 
         results_dict = {
-                        'flux': flux,
-                        'flux_err': flux_err,
-                        'aperture_sum': init['flux_init'][0],  # Has to be renamed and named back because photutils.
-                        'mag': mag,
+                        'inst_flux': inst_flux,
+                        'inst_flux_err': inst_flux_err,
+                        # Has to be renamed and named back because photutils.
+                        'inst_aperture_flux': init['flux_init'][0],
+                        'inst_mag': inst_mag,
                         'mag_err': mag_err
                         }
 
@@ -770,10 +1003,11 @@ class Pipeline:
         Returns
         -------
           results_dict: dict
-            Dictionary with keys sci_name, templ_name, success, ra,
-            dec, mjd, band, observation_id, sca, template_observation_id,
-            template_sca, zpt, aperture_sum, flux_fit, flux_fit_err,
-            mag_fit, and mag_fit_err.
+            Dictionary with the light-curve columns of one
+            science/template pair (see make_lightcurve()).  flux,
+            flux_err and aperture_flux are in nJy, zpt is NJY_ZEROPOINT,
+            and the inst_ columns hold the values on the image's own
+            zeropoint inst_zpt.
 
         """
 
@@ -783,12 +1017,16 @@ class Pipeline:
         # Required results keys
         req_results_keys = ['mjd', 'flux', 'flux_err', 'zpt', 'NEA', 'sky_rms',
                             'observation_id', 'sca', 'pix_x', 'pix_y']
-        phrosty_results_keys = ['science_name', 'template_name',
-                                'science_id', 'template_id',
-                                'template_observation_id', 'template_sca',
-                                'aperture_sum', 'mag', 'mag_err', 'success']
+        phrosty_results_keys = ['sci_name', 'templ_name',
+                                'sci_id', 'templ_id',
+                                'templ_observation_id', 'templ_sca',
+                                'aperture_flux', 'mag', 'mag_err', 'success',
+                                'phase_correct', 'kernel_sum', 'star_ratio', 'star_resid', 'n_check_stars',
+                                'zpt_header', 'dzp_star', 'n_zp_stars', 'zp_flag',
+                                'inst_flux', 'inst_flux_err', 'inst_zpt', 'inst_aperture_flux', 'inst_mag', 'dq_flag']
+        dq_keys = [ f'{prefix}_{key}' for prefix in ( 'sci', 'templ' ) for key in DQ_STATS_KEYS ]
 
-        results_keys = req_results_keys + phrosty_results_keys
+        results_keys = req_results_keys + phrosty_results_keys + dq_keys
         results_dict = {key: np.nan for key in results_keys}
 
         # Required results keys
@@ -801,22 +1039,42 @@ class Pipeline:
         results_dict['pix_y'] = pix_y
 
         # phrosty results keys
-        results_dict['science_name'] = sci_image.image.name
-        results_dict['template_name'] = templ_image.image.name
-        results_dict['science_id'] = str(sci_image.image.id)
-        results_dict['template_id'] = str(templ_image.image.id)
-        results_dict['template_observation_id'] = str(templ_image.image.observation_id)
-        results_dict['template_sca'] = templ_image.image.sca
+        results_dict['sci_name'] = sci_image.image.name
+        results_dict['templ_name'] = templ_image.image.name
+        results_dict['sci_id'] = str(sci_image.image.id)
+        results_dict['templ_id'] = str(templ_image.image.id)
+        results_dict['templ_observation_id'] = str(templ_image.image.observation_id)
+        results_dict['templ_sca'] = templ_image.image.sca
         results_dict['success'] = False
+        health = sci_image.subdiag.get( templ_image.image.name, {} )
+        results_dict['kernel_sum'] = health.get( 'kernel_sum', np.nan )
+        results_dict['star_ratio'] = health.get( 'star_ratio', np.nan )
+        results_dict['star_resid'] = health.get( 'star_resid', np.nan )
+        results_dict['n_check_stars'] = health.get( 'n_check_stars', 0 )
+        for prefix, pimg in ( ( 'sci', sci_image ), ( 'templ', templ_image ) ):
+            for key, val in pimg.dq_stats.items():
+                results_dict[ f'{prefix}_{key}' ] = val
+        results_dict['dq_flag'] = dq_flagged( sci_image.dq_stats, templ_image.dq_stats,
+                                              self.config.value( 'photometry.phrosty.dq.flag_npix_max' ) )
+        use_phase = ( self.config.value( 'photometry.phrosty.psf.phase_correct' )
+                      and templ_image.image.name in sci_image.decorr_psf_phase_path )
+        results_dict['phase_correct'] = bool( use_phase )
 
         try:
             results_dict['mjd'] = sci_image.image.mjd
 
             # Additional phrosty keys
-            diff_img = CompressedFITSImage( filepath=sci_image.diff_stamp_path[ templ_image.image.name ],
-                                            noisepath=sci_image.diff_var_stamp_path[ templ_image.image.name ]
-                                          )
-            psf_img = CompressedFITSImage( filepath=sci_image.decorr_psf_path[ templ_image.image.name ] )
+            if use_phase:
+                # the phase-rendered PSF lives on the science pixel grid, so measure on the full-frame
+                # difference image at the same (x, y) that was used to render it
+                diff_img = CompressedFITSImage( filepath=sci_image.decorr_diff_path[ templ_image.image.name ],
+                                                noisepath=sci_image.diff_var_path[ templ_image.image.name ] )
+                psf_img = CompressedFITSImage( filepath=sci_image.decorr_psf_phase_path[ templ_image.image.name ] )
+            else:
+                diff_img = CompressedFITSImage( filepath=sci_image.diff_stamp_path[ templ_image.image.name ],
+                                                noisepath=sci_image.diff_var_stamp_path[ templ_image.image.name ]
+                                              )
+                psf_img = CompressedFITSImage( filepath=sci_image.decorr_psf_path[ templ_image.image.name ] )
 
             # Make sure the files are there.  Has side effect of loading the header and data.
             diff_img.get_data( which='data', cache=True )
@@ -828,19 +1086,40 @@ class Pipeline:
             SNLogger.debug( "...make_phot_info_dict getting psf" )
             coord = SkyCoord(ra=self.diaobj.ra * u.deg, dec=self.diaobj.dec * u.deg)
             pxcoords = skycoord_to_pixel( coord, diff_img.get_wcs().get_astropy_wcs() )
+            fitcoords = None
+            if use_phase:
+                x, y, x0, y0 = sci_image.phase_xy[ templ_image.image.name ]
+                pxcoords = ( x, y )
+                fitcoords = ( x0, y0 )
             psf = PSF.get_psf_object( 'OversampledImagePSF',
                                     x=diff_img.data.shape[1]/2., y=diff_img.data.shape[1]/2.,
                                     oversample_factor=1.,
                                     data=psf_img.data )
 
             SNLogger.debug( "...make_phot_info_dict doing photometry" )
-            results_dict.update( self.phot_at_coords( diff_img, psf, pxcoords=pxcoords, ap_r=ap_r) )
+            results_dict.update( self.phot_at_coords( diff_img, psf, pxcoords=pxcoords, ap_r=ap_r,
+                                                      fitcoords=fitcoords ) )
             # Add additional info to the results dictionary so it can be merged into a nice file later.
             SNLogger.debug( "...make_phot_info_dict getting zeropoint" )
 
             # NOTE: We will need to worry about SED and zeropoints once we have
             # a clearer idea of how we will handle this.
-            results_dict['zpt'] = sci_image.image.get_zeropoint(pix_x, pix_y)
+            results_dict['zpt_header'] = sci_image.image.get_zeropoint(pix_x, pix_y)
+            results_dict['dzp_star'] = sci_image.dzp_star
+            results_dict['n_zp_stars'] = sci_image.n_zp_stars
+            results_dict['zp_flag'] = sci_image.zp_flag
+            # Optionally correct the header zeropoint with the star-based one.
+            if self.config.value( 'photometry.phrosty.zeropoint.star_calibrate' ):
+                results_dict['inst_zpt'] = results_dict['zpt_header'] + sci_image.dzp_star
+            else:
+                results_dict['inst_zpt'] = results_dict['zpt_header']
+            # Report every image on the common zeropoint NJY_ZEROPOINT, so that fluxes are in nJy and
+            # comparable between images; zpt keeps mag_AB = -2.5 log10( flux ) + zpt true.
+            results_dict['flux'] = to_njy( results_dict['inst_flux'], results_dict['inst_zpt'] )
+            results_dict['flux_err'] = to_njy( results_dict['inst_flux_err'], results_dict['inst_zpt'] )
+            results_dict['aperture_flux'] = to_njy( results_dict['inst_aperture_flux'], results_dict['inst_zpt'] )
+            results_dict['mag'] = results_dict['inst_mag'] + results_dict['inst_zpt']
+            results_dict['zpt'] = NJY_ZEROPOINT
             results_dict['success'] = True
             SNLogger.debug( "...make_phot_info_dict done." )
 
@@ -1082,9 +1361,9 @@ class Pipeline:
         self.results_dict = {
             # Required keys in specified order
             'mjd': [],  # Days, float
-            'flux': [],  # DN/s, float
-            'flux_err': [],  # DN/s, float
-            'zpt': [],  # AB mag of object is m = -2.5 * log(flux) + zpt, float
+            'flux': [],  # nJy, float
+            'flux_err': [],  # nJy, float
+            'zpt': [],  # AB mag of object is m = -2.5 * log(flux) + zpt; always NJY_ZEROPOINT, float
             'NEA': [],  # px^2, float
             'sky_rms': [],  # DN/s, float
             'observation_id': [],  # string, temporary name
@@ -1093,15 +1372,46 @@ class Pipeline:
             'pix_y': [],  # y-position of SN on detector w/ 0-offset, float
 
             # Additional phrosty keys
-            'science_name': [],
-            'template_name': [],
-            'science_id': [],
-            'template_id': [],
-            'template_observation_id': [],
-            'template_sca': [],
-            'aperture_sum': [],
-            'mag': [],
-            'mag_err': [],
+            'sci_name': [],
+            'templ_name': [],
+            'sci_id': [],
+            'templ_id': [],
+            'templ_observation_id': [],
+            'templ_sca': [],
+            'aperture_flux': [],  # nJy
+            'mag': [],  # AB mag
+            'mag_err': [],  # uncertainty on mag and inst_mag
+            # the same measurements on the science image's own zeropoint inst_zpt
+            'inst_flux': [],  # DN/s
+            'inst_flux_err': [],  # DN/s
+            'inst_zpt': [],
+            'inst_aperture_flux': [],  # DN/s
+            'inst_mag': [],  # instrumental mag
+            # diagnostics
+            'phase_correct': [],
+            'kernel_sum': [],
+            'star_ratio': [],
+            'star_resid': [],
+            'n_check_stars': [],
+            # zpt diagnostics
+            'zpt_header': [],
+            'dzp_star': [],
+            'n_zp_stars': [],
+            'zp_flag': [],
+            # DQ flags within photometry.phrosty.dq.flag_radius of the object, on the science and the template image
+            'sci_flags_center': [],
+            'sci_flags_or': [],
+            'sci_flags_npix_any': [],
+            'sci_flags_npix_bad': [],
+            'sci_flags_npix': [],
+            'sci_npix_nonfinite': [],
+            'templ_flags_center': [],
+            'templ_flags_or': [],
+            'templ_flags_npix_any': [],
+            'templ_flags_npix_bad': [],
+            'templ_flags_npix': [],
+            'templ_npix_nonfinite': [],
+            'dq_flag': [],
             'success': []
         }
 
@@ -1270,6 +1580,10 @@ class Pipeline:
             SNLogger.info( "Running sky subtraction" )
             with nvtx.annotate( "skysub", color=0xff8888 ):
                 self.sky_sub_all_images()
+            if self.config.value( 'photometry.phrosty.zeropoint.star_check' ):
+                SNLogger.info( "Checking per-exposure zeropoints against stars" )
+                with nvtx.annotate( "star_zeropoints", color=0xff8888 ):
+                    self.star_zeropoints()
             if self.mem_trace:
                 SNLogger.info( f"Memory after sky_subtract: {rss_report()}" )
 
@@ -1316,8 +1630,8 @@ class Pipeline:
                                 sfftifier = self.align_and_pre_convolve( templ_image=templ_image,
                                                                          sci_image=sci_image
                                                                        )
-                                mess = f"{sci_image.image.name}-{templ_image.image.name}"
-                                aligned_templ_path = self.dia_out_dir / f"aligned_{mess}"
+                                pair_names_str = f"{sci_image.image.name}-{templ_image.image.name}"
+                                aligned_templ_path = self.dia_out_dir / f"aligned_{pair_names_str}"
                                 sci_image.aligned_templ_img_path[ templ_image.image.name ] = aligned_templ_path
                                 self.write_fits_file(sfftifier.op.asnumpy(sfftifier.PixA_resamp_object),
                                                      sfftifier.hdr_target, aligned_templ_path)
@@ -1335,8 +1649,8 @@ class Pipeline:
                         with nvtx.annotate( "subtraction", color=0x44ccff ):
                             try:
                                 sfftifier.sfft_subtract()
-                                mess = f"{sci_image.image.name}-{templ_image.image.name}"
-                                undecorr_diff_path = self.dia_out_dir / f"diff_{mess}"
+                                pair_names_str = f"{sci_image.image.name}-{templ_image.image.name}"
+                                undecorr_diff_path = self.dia_out_dir / f"diff_{pair_names_str}"
                                 sci_image.diff_undecorr_img_path[ templ_image.image.name ] = undecorr_diff_path
                                 self.write_fits_file(sfftifier.op.asnumpy(sfftifier.PixA_DIFF),
                                                      sfftifier.hdr_target, undecorr_diff_path)
@@ -1363,8 +1677,8 @@ class Pipeline:
                         with nvtx.annotate( "variance", color=0x44ccff ):
                             try:
                                 diff_var = sfftifier.create_variance_image()
-                                mess = f"{sci_image.image.name}-{templ_image.image.name}"
-                                diff_var_path = self.dia_out_dir / f"diff_var_{mess}"
+                                pair_names_str = f"{sci_image.image.name}-{templ_image.image.name}"
+                                diff_var_path = self.dia_out_dir / f"diff_var_{pair_names_str}"
                                 sci_image.diff_var_path[ templ_image.image.name ] = diff_var_path
                                 self.write_fits_file(sfftifier.op.asnumpy(diff_var),
                                                      sfftifier.hdr_target, diff_var_path)
@@ -1377,12 +1691,25 @@ class Pipeline:
                         if self.mem_trace:
                             SNLogger.info( f"Memory after find_decorrelation and variance: {rss_report()}" )
 
+                    if ( 'find_decorrelation' in steps and not i_failed_gpu
+                         and self.config.value( 'photometry.phrosty.diagnostics.health_check' ) ):
+                        SNLogger.info( "...subtraction_health" )
+                        with nvtx.annotate( "subtraction_health", color=0x44ccff ):
+                            try:
+                                sci_image.subdiag[ templ_image.image.name ] = self.subtraction_health(
+                                    sfftifier, sci_image, templ_image )
+                            except Exception as e:
+                                i_failed_gpu = True
+                                SNLogger.debug( f'Failure in subtraction_health! Reason: {e}' )
+                                if self.catchfailures:
+                                    self.failures['subtraction_health'].append(fail_info)
+
                     if 'apply_decorrelation' in steps and not i_failed_gpu:
                         try:
-                            mess = f"{sci_image.image.name}-{templ_image.image.name}"
-                            decorr_psf_path = self.dia_out_dir / f"decorr_psf_{mess}"
-                            decorr_zptimg_path = self.dia_out_dir / f"decorr_zptimg_{mess}"
-                            decorr_diff_path = self.dia_out_dir / f"decorr_diff_{mess}"
+                            pair_names_str = f"{sci_image.image.name}-{templ_image.image.name}"
+                            decorr_psf_path = self.dia_out_dir / f"decorr_psf_{pair_names_str}"
+                            decorr_zptimg_path = self.dia_out_dir / f"decorr_zptimg_{pair_names_str}"
+                            decorr_diff_path = self.dia_out_dir / f"decorr_diff_{pair_names_str}"
 
                             images =    [ sfftifier.PixA_DIFF,
                                         sfftifier.PixA_Ctarget, sfftifier.PSF_Ctarget ]
@@ -1421,6 +1748,24 @@ class Pipeline:
                                 self.failures['apply_decorrelation'].append(fail_info)
                         if self.mem_trace:
                             SNLogger.info( f"Memory after apply_decorrelation: {rss_report()}" )
+
+                    if ( 'apply_decorrelation' in steps and not i_failed_gpu
+                         and self.config.value( 'photometry.phrosty.psf.phase_correct' ) ):
+                        # Decorrelated photometry PSF at the object's sub-pixel position.
+                        SNLogger.info( "...make_phase_psf" )
+                        with nvtx.annotate( "make_phase_psf", color=0xccccff ):
+                            try:
+                                pair_names_str = f"{sci_image.image.name}-{templ_image.image.name}"
+                                phase_psf, x, y, x0, y0 = self.make_phase_psf( sfftifier, sci_image )
+                                phase_psf_path = self.dia_out_dir / f"decorr_psf_phase_{pair_names_str}"
+                                self.write_fits_file( phase_psf, None, phase_psf_path )
+                                sci_image.decorr_psf_phase_path[ templ_image.image.name ] = phase_psf_path
+                                sci_image.phase_xy[ templ_image.image.name ] = ( x, y, x0, y0 )
+                            except Exception as e:
+                                i_failed_gpu = True
+                                SNLogger.debug( f'Failure in make_phase_psf! Reason: {e}' )
+                                if self.catchfailures:
+                                    self.failures['make_phase_psf'].append(fail_info)
 
                     if self.keep_intermediate and not i_failed_gpu:
                         # Each key is the file prefix addition.
