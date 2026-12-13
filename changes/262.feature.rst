@@ -1,0 +1,1 @@
+``CLAUDE.md`` has more rules for AI coding agents (#249): asking before destructive commands, a ``scratch/`` workspace that git ignores, readable code with plain control flow, little regex, simple typing, no global state, narrow functions, specific exceptions, comments that explain why, keeping fast code fast, and short commit messages and PR descriptions.
