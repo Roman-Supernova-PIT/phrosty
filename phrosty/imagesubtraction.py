@@ -23,7 +23,7 @@ import snappl.image
 from snappl.logger import SNLogger
 
 
-# The DQ summaries that dq_aperture_stats() returns, the same as sidecar's per-source flag columns.
+# The DQ summaries that dq_aperture_stats() returns.
 DQ_STATS_KEYS = ( 'flags_center', 'flags_or', 'flags_npix_any', 'flags_npix_bad', 'flags_npix', 'npix_nonfinite' )
 
 
@@ -102,7 +102,8 @@ def dq_aperture_stats( data, noise, flags, x, y, flag_radius, ignore_flags ):
         * 'flags_or': the bitwise OR of the flags in the circle
         * 'flags_npix_any': the number of pixels with any flag set
         * 'flags_npix_bad': the number of pixels that bad_flags() calls bad
-        * 'flags_npix': the number of pixels of the image in the circle
+        * 'flags_npix': every pixel whose center is within flag_radius of
+          (x, y) and that lies on the image. Flagged or not, all are counted.
         * 'npix_nonfinite': the number of pixels whose data are not
           finite or whose noise (if given) is not finite and positive
         All are 0 if ( x, y ) is not on the image or is not finite.
