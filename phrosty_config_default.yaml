@@ -13,6 +13,8 @@ photometry:
     mem_trace: true
     nprocs: 1
     nwrite: 1
+    # true: skip a failing image or pair and record it in Pipeline.failures; false: code crashes at the first failure
+    catchfailures: true
     
     sfft:
       radius_cut_detmask: 2

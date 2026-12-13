@@ -513,6 +513,7 @@ Config file settings
 
 * ``photometry.phrosty.nprocs`` is the number of computation processes. e.g., if you do ``nprocs: 3``, you will have 3 parallel sky subtraction processes going on. This does not apply to the GPU-based portion of the code, which is always serial, even if you use the numpy backend.
 * ``photometry.phrosty.nwrite`` is the number of file writing processes.
+* ``photometry.phrosty.catchfailures`` toggles catching failures. If ``true``, an image or science/template pair that fails is skipped and recorded in ``Pipeline.failures``, and the run goes on without it. If ``false``, the run crashes at the first failure. The default is ``true``. On the command line, ``--no-photometry-phrosty-catchfailures`` sets ``catchfailures`` to ``false``.
 * ``photometry.phrosty.mem_trace`` toggles logging the main process's CPU memory (current and peak RSS) after each pipeline step. Current RSS is only available on Linux; elsewhere only the peak is logged. Memory used by pool worker processes and GPU memory are not included.
 * ``photometry.phrosty.verbose`` toggles verbose stdout.
 * ``photometry.phrosty.keep_intermediate`` toggles keeping certain intermediate files instead of automatically deleting them at the end of the run.
@@ -570,13 +571,13 @@ Zeropoint settings:
 * ``photometry.phrosty.zeropoint.nmatch_min`` is the fewest matched stars needed to tie two images. An image with fewer gets ``zp_flag``. The default is 8.
 * ``photometry.phrosty.zeropoint.ratio_clip``: matched flux ratios whose natural log is further than this from that of the median are left out. The default is 0.15.
 
-If an image's stars can't be measured, that image gets no correction and gets ``zp_flag``, but it still goes on to subtraction and photometry. With ``--catchfailures`` the failure is recorded; without it, ``phrosty`` stops.
+If an image's stars can't be measured, that image gets no correction and gets ``zp_flag``, but it still goes on to subtraction and photometry. If ``photometry.phrosty.catchfailures`` is ``true`` (default), the failure is recorded; if it is ``false``, ``phrosty`` stops.
 
 Subtraction health check settings:
 
 After each subtraction, ``phrosty`` can check it against isolated, unsaturated stars. If the subtraction is good, the ratio of a star's science and template fluxes should equal the sum of the matching kernel, and the star should leave almost nothing in the difference image. The check uses SFFT's own cross-convolved science and template images and the difference image before decorrelation. Stars with DQ-flagged pixels near their center in either image are left out.
 
-* ``photometry.phrosty.diagnostics.health_check`` toggles the check. The default is ``true``. The results go in the ``kernel_sum``, ``star_ratio``, ``star_resid`` and ``n_check_stars`` columns of the light curve (see below). If the check fails, that science/template pair gets no photometry, like a failure in any other subtraction step; with ``--catchfailures`` the failure is recorded.
+* ``photometry.phrosty.diagnostics.health_check`` toggles the check. The default is ``true``. The results go in the ``kernel_sum``, ``star_ratio``, ``star_resid`` and ``n_check_stars`` columns of the light curve (see below). If the check fails, that science/template pair gets no photometry, like a failure in any other subtraction step; if ``photometry.phrosty.catchfailures`` is ``true`` (default), the failure is recorded.
 * ``photometry.phrosty.diagnostics.edge_border``: stars closer than this many pixels to the image edge are left out. The default is 40.
 * ``photometry.phrosty.diagnostics.coverage_halfwidth``: stars without template coverage within this many pixels of their center (a square box) are left out. The default is 12.
 * ``photometry.phrosty.diagnostics.dq_halfwidth``: stars with a DQ-flagged pixel within this many pixels of their center (a square box), in either image, are left out. The default is 4.

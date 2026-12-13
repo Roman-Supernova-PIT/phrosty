@@ -500,3 +500,27 @@ def test_output_dirs_per_object( config, ou2024_image_collection, template_csv, 
     assert pip_b.intermediate_dir == dev_storage / 'intermediate' / str( obj_b.id )
     for path in [ pip_a.dia_out_dir, pip_a.intermediate_dir, pip_b.dia_out_dir, pip_b.intermediate_dir ]:
         assert path.is_dir()
+
+
+def test_catchfailures_follows_config( config, ou2024_image_collection, template_csv, two_science_csv ):
+    """Pipeline.catchfailures comes from the config setting unless a value is passed to Pipeline.
+
+    With photometry.phrosty.catchfailures set to true and then to false, a Pipeline made without
+    the catchfailures argument gets the setting, and a Pipeline made with catchfailures=<the
+    opposite of the setting> gets the value it was given.
+    """
+    obj = DiaObject.find_objects( collection='manual', name='obj_catchfailures', ra=7.551, dec=-44.807 )[0]
+    orig_catchfailures = config.value( 'photometry.phrosty.catchfailures' )
+    config._static = False
+    try:
+        for setting in ( True, False ):
+            config.set_value( 'photometry.phrosty.catchfailures', setting )
+            from_config = Pipeline( obj, ou2024_image_collection, 'Y106',
+                                    science_csv=two_science_csv, template_csv=template_csv )
+            assert from_config.catchfailures is setting
+            given = Pipeline( obj, ou2024_image_collection, 'Y106',
+                              science_csv=two_science_csv, template_csv=template_csv, catchfailures=not setting )
+            assert given.catchfailures is ( not setting )
+    finally:
+        config.set_value( 'photometry.phrosty.catchfailures', orig_catchfailures )
+        config._static = True
