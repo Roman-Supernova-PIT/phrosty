@@ -249,6 +249,21 @@ def test_star_zeropoints_ratio_clip( zp_kwargs ):
     assert corr['B'][1] == 29                           # the outlier is left out
 
 
+def test_star_zeropoints_match_across_ra_zero( zp_kwargs ):
+    # The star field straddles RA = 0.  In B, each RA is written on the other side of the wrap:
+    #   359.995 as -0.005 and 0.005 as 360.005.  It is the same place on the sky, so all stars match.
+    stars_a = _catalog( 30, 0. )
+    stars_a[:, 0] = ( stars_a[:, 0] - 10. ) % 360.     # RAs between 359.99 and 0.01
+    stars_b = stars_a.copy()
+    stars_b[:, 2] *= 10**( 0.4 * 0.01 )
+    stars_b[:, 0] = np.where( stars_b[:, 0] > 180., stars_b[:, 0] - 360., stars_b[:, 0] + 360. )
+    corr = star_zeropoints( { 'A': stars_a, 'B': stars_b }, { 'A': 25., 'B': 25. }, ref_name='A',
+                            sci_names=[ 'A' ], **zp_kwargs )
+
+    assert corr['B'][0] == pytest.approx( 0.01, abs=1e-6 )
+    assert corr['B'][1] == 30
+
+
 def test_njy_zeropoint():
     # An AB magnitude of 0 is 3631 Jy, so the nJy zeropoint is 2.5 log10( 3631e9 ).
     assert NJY_ZEROPOINT == pytest.approx( 2.5 * np.log10( 3631e9 ), abs=0.01 )

@@ -1,7 +1,9 @@
 __all__ = [ 'NJY_ZEROPOINT', 'to_njy', 'find_stars', 'zeropoint_stars', 'star_zeropoints' ]
 
 # IMPORTS Standard:
+from astropy.coordinates import SkyCoord
 from astropy.stats import sigma_clipped_stats
+import astropy.units as u
 import numpy as np
 from photutils.aperture import CircularAnnulus, CircularAperture, aperture_photometry
 from photutils.detection import DAOStarFinder
@@ -181,16 +183,13 @@ def zeropoint_stars( data, flags, wcs, star_selection, daostarfinder,
 
 
 def _matched_flux_ratios( stars_1, stars_2, match_tol ):
-    """Flux ratios of the stars in stars_1 to their nearest star in stars_2, where that is closer than
-    match_tol (degrees) and has a positive flux."""
-    cos_dec = np.cos( np.radians( np.median( stars_2[:, 1] ) ) )
-    ratios = []
-    for ra, dec, flux in stars_1:
-        sep = np.hypot( ( stars_2[:, 0] - ra ) * cos_dec, stars_2[:, 1] - dec )
-        nearest = int( np.argmin( sep ) )
-        if sep[nearest] < match_tol and stars_2[nearest, 2] > 0:
-            ratios.append( flux / stars_2[nearest, 2] )
-    return ratios
+    """Flux ratios of the stars in stars_1 to their nearest star on the sky in stars_2, where that is
+    closer than match_tol (an astropy Angle or Quantity) and has a positive flux."""
+    coords_1 = SkyCoord( stars_1[:, 0], stars_1[:, 1], unit=u.deg )
+    coords_2 = SkyCoord( stars_2[:, 0], stars_2[:, 1], unit=u.deg )
+    nearest, sep, _ = coords_1.match_to_catalog_sky( coords_2 )
+    ok = ( sep < match_tol ) & ( stars_2[nearest, 2] > 0 )
+    return list( stars_1[ok, 2] / stars_2[nearest[ok], 2] )
 
 
 def _tie( stars_1, stars_2, match_tol, nmatch_min, ratio_clip ):
@@ -274,7 +273,7 @@ def star_zeropoints( catalogs, zp_header, ref_name, sci_names,
         that got no correction has dzp_star = 0.
 
     """
-    match_tol = match_radius_arcsec / 3600.0
+    match_tol = match_radius_arcsec * u.arcsec
     with_stars = [ name for name, stars in catalogs.items() if len( stars ) > 0 ]
     all_ties = { ( name, other_name ): _tie( catalogs[ name ], catalogs[ other_name ], match_tol,
                                              nmatch_min, ratio_clip )
