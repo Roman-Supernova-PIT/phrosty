@@ -665,8 +665,8 @@ The columns in the output ``pq`` files are:
 * ``dzp_star``: the star-based correction to the header zeropoint, in magnitudes.
 * ``n_zp_stars``: the number of stars the zeropoint correction is based on.
 * ``zp_flag``: ``true`` if the correction is larger than ``photometry.phrosty.zeropoint.flag_mag``, if too few stars matched, or if the image couldn't be checked.
-* ``sci_flags_center``: the DQ flags (the sum of the flag bits) of the science image pixel holding the object. That pixel is ``floor( pix_x + 0.5 )``, ``floor( pix_y + 0.5 )``, the same pixel that the PSF stamps are centered on.
-* ``sci_flags_or``: the bitwise OR of the DQ flags of the science image pixels within ``photometry.phrosty.dq.flag_radius`` of the object, that is, every flag that appears there.
+* ``sci_flags_center``: the DQ value of the science image pixel holding the object, a bitmask in which each bit is one DQ flag. That pixel is ``floor( pix_x + 0.5 )``, ``floor( pix_y + 0.5 )``, the same pixel that the PSF stamps are centered on.
+* ``sci_flags_or``: the bitwise OR of the DQ values of the science image pixels within ``photometry.phrosty.dq.flag_radius`` of the object, a bitmask with the bit set for every DQ flag that appears there.
 * ``sci_flags_npix_any``: the number of science image pixels in that circle with any DQ flag set.
 * ``sci_flags_npix_bad``: the number of science image pixels in that circle that are bad (see ``photometry.phrosty.dq.ignore_flags``). These were filled before subtraction.
 * ``sci_flags_npix``: the number of science image pixels in that circle. It is smaller than usual if the object is within ``flag_radius`` of the edge of the image.
@@ -675,7 +675,7 @@ The columns in the output ``pq`` files are:
 * ``dq_flag``: ``true`` if ``sci_flags_npix_bad`` or ``templ_flags_npix_bad`` is larger than ``photometry.phrosty.dq.flag_npix_max``, or if either image wasn't measured (i.e., its ``flags_npix`` is 0). The flag doesn't change ``success`` or the photometric measurements.
 * ``success``: ``true`` if the photometry for this pair worked. If it is ``false``, the photometry columns are NaN.
 
-The 12 DQ flag columns are integers. They are all 0 for an image that wasn't measured, because the object isn't on that image (pixel ``i`` covers ``i - 0.5`` to ``i + 0.5``, so the image covers -0.5 to its width - 0.5) or because its sky subtraction failed; ``flags_npix`` is 0 only then.
+The 12 DQ flag columns are integers: ``flags_center`` and ``flags_or`` are bitmasks, and the other four of each image are pixel counts. They are all 0 for an image that wasn't measured, because the object isn't on that image (pixel ``i`` covers ``i - 0.5`` to ``i + 0.5``, so the image covers -0.5 to its width - 0.5) or because its sky subtraction failed; ``flags_npix`` is 0 only then.
 
 The health check columns (``kernel_sum``, ``star_ratio``, ``star_resid``) are NaN, and ``n_check_stars`` is 0, if ``photometry.phrosty.diagnostics.health_check`` is off. The zeropoint columns hold no correction (``dzp_star`` 0, ``n_zp_stars`` 0, ``zp_flag`` ``false``) if ``photometry.phrosty.zeropoint.star_check`` is off.
 
