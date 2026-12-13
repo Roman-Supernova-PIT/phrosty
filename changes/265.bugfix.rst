@@ -1,0 +1,1 @@
+A config without ``photometry.phrosty.sfft.nonlinear_threshold`` or ``photometry.phrosty.sfft.footprint_radius`` no longer makes every image fail sky subtraction; ``phrosty`` uses the values it had before they were settings (1000 and 10) and logs a warning. Results don't change.
