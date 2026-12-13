@@ -23,6 +23,11 @@ Contact and Support
 
 Individuals who wish to contribute to phrosty, report issues, or seek support are encouraged to submit an issue via `GitHub <https://github.com/Roman-Supernova-PIT/phrosty/issues>`_ and use the pre-loaded templates for feature requests and issue reports. Please include as much detail as possible, including a description of the problem, any associated error messages, inputs, and details about the environment the user is running. Please adhere to the SN PIT `code of conduct <https://github.com/Roman-Supernova-PIT/phrosty/blob/main/CODE_OF_CONDUCT.md>`_.
 
+AI Use Disclosure
+=================
+
+Artificial intelligence (AI) was used to aid in the development of ``phrosty`` for debugging, restructuring, documentation updates, test writing, and minor improvements. AI agents are heavily supervised during ``phrosty`` development, and follow the rules described in the `CLAUDE.md <https://github.com/Roman-Supernova-PIT/phrosty/blob/main/CLAUDE.md>`_ file in the root ``phrosty`` directory. All results are human-vetted. All core analysis code is originally human-written, and the software was designed independently of AI agents. The bulk of the documentation is human-written. The corresponding phrosty JOSS publication (DOI to be updated) is fully human-written.
+
 --------------------------------
 
 .. toctree::
