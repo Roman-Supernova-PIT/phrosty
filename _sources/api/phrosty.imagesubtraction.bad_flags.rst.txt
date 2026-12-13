@@ -1,0 +1,6 @@
+bad_flags
+=========
+
+.. currentmodule:: phrosty.imagesubtraction
+
+.. autofunction:: bad_flags

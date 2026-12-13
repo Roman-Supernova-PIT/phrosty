@@ -4,12 +4,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>phrosty.imagesubtraction &#8212; phrosty 0.1.dev1+g1ce1cddfa documentation</title>
+    <title>phrosty.imagesubtraction &#8212; phrosty 0.1.dev1+gc288bbc8b documentation</title>
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=5ecbeea2" />
     <link rel="stylesheet" type="text/css" href="../../_static/basic.css?v=5a6b8c39" />
     <link rel="stylesheet" type="text/css" href="../../_static/alabaster.css?v=f3bc516d" />
     <link rel="stylesheet" type="text/css" href="../../_static/graphviz.css?v=4ae1632d" />
-    <script src="../../_static/documentation_options.js?v=cc780e71"></script>
+    <script src="../../_static/documentation_options.js?v=da01e633"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <link rel="index" title="Index" href="../../genindex.html" />
@@ -86,18 +86,19 @@
           <div class="body" role="main">
             
   <h1>Source code for phrosty.imagesubtraction</h1><div class="highlight"><pre>
-<span></span><span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span> <span class="s1">'sky_subtract'</span><span class="p">,</span> <span class="s1">'stampmaker'</span> <span class="p">]</span>
+<span></span><span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span> <span class="s1">'DQ_STATS_KEYS'</span><span class="p">,</span> <span class="s1">'bad_flags'</span><span class="p">,</span> <span class="s1">'dq_aperture_stats'</span><span class="p">,</span> <span class="s1">'dq_flagged'</span><span class="p">,</span> <span class="s1">'sky_subtract'</span><span class="p">,</span> <span class="s1">'stampmaker'</span> <span class="p">]</span>
 
 <span class="c1"># IMPORTS Standard:</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">astropy.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">fits</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">astropy.stats</span><span class="w"> </span><span class="kn">import</span> <span class="n">SigmaClip</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">pathlib</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">photutils.aperture</span><span class="w"> </span><span class="kn">import</span> <span class="n">CircularAperture</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">photutils.background</span><span class="w"> </span><span class="kn">import</span> <span class="n">Background2D</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">photutils.segmentation</span><span class="w"> </span><span class="kn">import</span> <span class="n">detect_threshold</span><span class="p">,</span> <span class="n">detect_sources</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">photutils.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">circular_footprint</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">scipy.signal</span><span class="w"> </span><span class="kn">import</span> <span class="n">convolve2d</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">scipy.signal</span><span class="w"> </span><span class="kn">import</span> <span class="n">fftconvolve</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">scipy.interpolate</span><span class="w"> </span><span class="kn">import</span> <span class="n">griddata</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">roman_datamodels</span><span class="w"> </span><span class="kn">import</span> <span class="n">dqflags</span>
 
@@ -110,7 +111,150 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">snappl.logger</span><span class="w"> </span><span class="kn">import</span> <span class="n">SNLogger</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">interpolate_over_bad_pixels</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">dataflags</span><span class="p">):</span>
+<span class="c1"># The DQ summaries that dq_aperture_stats() returns.</span>
+<span class="n">DQ_STATS_KEYS</span> <span class="o">=</span> <span class="p">(</span> <span class="s1">'flags_center'</span><span class="p">,</span> <span class="s1">'flags_or'</span><span class="p">,</span> <span class="s1">'flags_npix_any'</span><span class="p">,</span> <span class="s1">'flags_npix_bad'</span><span class="p">,</span> <span class="s1">'flags_npix'</span><span class="p">,</span> <span class="s1">'npix_nonfinite'</span> <span class="p">)</span>
+
+
+<div class="viewcode-block" id="bad_flags">
+<a class="viewcode-back" href="../../api/phrosty.imagesubtraction.bad_flags.html#phrosty.imagesubtraction.bad_flags">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">bad_flags</span><span class="p">(</span> <span class="n">flags</span><span class="p">,</span> <span class="n">ignore_flags</span> <span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Find pixels whose DQ flags mark them as bad.</span>
+
+<span class="sd">    Every DQ flag counts as bad except those named in ignore_flags.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">      flags: np.array of int</span>
+<span class="sd">        The DQ flags array of an image.</span>
+
+<span class="sd">      ignore_flags: list of str</span>
+<span class="sd">        Names of the roman_datamodels.dqflags.pixel flags that don't</span>
+<span class="sd">        make a pixel bad (the photometry.phrosty.dq.ignore_flags</span>
+<span class="sd">        setting).  A name that isn't a DQ flag is skipped with a</span>
+<span class="sd">        warning.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">      np.array of bool</span>
+<span class="sd">        True where the pixel is bad.</span>
+
+<span class="sd">    """</span>
+    <span class="n">unknown</span> <span class="o">=</span> <span class="p">[</span> <span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">ignore_flags</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">dqflags</span><span class="o">.</span><span class="n">pixel</span><span class="o">.</span><span class="n">__members__</span> <span class="p">]</span>
+    <span class="k">if</span> <span class="n">unknown</span><span class="p">:</span>
+        <span class="n">SNLogger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span> <span class="sa">f</span><span class="s2">"Skipping names in ignore_flags that are not DQ flags: </span><span class="si">{</span><span class="n">unknown</span><span class="si">}</span><span class="s2">"</span> <span class="p">)</span>
+    <span class="c1"># Kept as a numpy uint32, like the flags themselves: numpy refuses to combine a Python int this large with</span>
+    <span class="c1">#   flags stored in a smaller integer type.</span>
+    <span class="n">ignorebits</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">uint32</span><span class="p">(</span> <span class="mi">0</span> <span class="p">)</span>
+    <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span> <span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">ignore_flags</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">unknown</span> <span class="p">):</span>
+        <span class="n">ignorebits</span> <span class="o">|=</span> <span class="n">np</span><span class="o">.</span><span class="n">uint32</span><span class="p">(</span> <span class="n">dqflags</span><span class="o">.</span><span class="n">pixel</span><span class="p">[</span> <span class="n">name</span> <span class="p">]</span> <span class="p">)</span>
+    <span class="c1"># The same "every flag" mask as sidecar's bad_pixel_flags.</span>
+    <span class="n">badbits</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">uint32</span><span class="p">(</span> <span class="mi">2</span> <span class="o">**</span> <span class="nb">len</span><span class="p">(</span> <span class="n">dqflags</span><span class="o">.</span><span class="n">pixel</span> <span class="p">)</span> <span class="o">-</span> <span class="mi">1</span> <span class="p">)</span> <span class="o">&amp;</span> <span class="o">~</span><span class="n">ignorebits</span>
+    <span class="k">return</span> <span class="p">(</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span> <span class="n">flags</span> <span class="p">)</span> <span class="o">&amp;</span> <span class="n">badbits</span> <span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span></div>
+
+
+
+<div class="viewcode-block" id="dq_aperture_stats">
+<a class="viewcode-back" href="../../api/phrosty.imagesubtraction.dq_aperture_stats.html#phrosty.imagesubtraction.dq_aperture_stats">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">dq_aperture_stats</span><span class="p">(</span> <span class="n">data</span><span class="p">,</span> <span class="n">noise</span><span class="p">,</span> <span class="n">flags</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">flag_radius</span><span class="p">,</span> <span class="n">ignore_flags</span> <span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Summarize the DQ flags and unusable pixels around a position on one image.</span>
+
+<span class="sd">    The summaries are the same as sidecar's per-source flag columns:</span>
+<span class="sd">    they are made over the pixels of the image whose centers are within</span>
+<span class="sd">    flag_radius of ( x, y ).  Near the edge of the image, only the part</span>
+<span class="sd">    of that circle on the image counts.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">      data: np.array</span>
+<span class="sd">        The image data, before bad pixels are filled.</span>
+
+<span class="sd">      noise: np.array or None</span>
+<span class="sd">        The image noise.  If None, only the data are checked for</span>
+<span class="sd">        unusable pixels.</span>
+
+<span class="sd">      flags: np.array of int</span>
+<span class="sd">        The DQ flags array of the image.</span>
+
+<span class="sd">      x, y: float</span>
+<span class="sd">        0-based pixel position of the object on the image.  Pixel i</span>
+<span class="sd">        covers i - 0.5 to i + 0.5, so the image covers -0.5 to</span>
+<span class="sd">        nx - 0.5 (and -0.5 to ny - 0.5).</span>
+
+<span class="sd">      flag_radius: float</span>
+<span class="sd">        Radius, in pixels, of the circle the summaries are made over.</span>
+
+<span class="sd">      ignore_flags: list of str</span>
+<span class="sd">        Names of the DQ flags that don't make a pixel bad; see bad_flags().</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">      stats: dict</span>
+<span class="sd">        Keys DQ_STATS_KEYS.  The values are ints:</span>
+<span class="sd">        * 'flags_center': the flags of the pixel holding ( x, y ),</span>
+<span class="sd">          pixel floor( x + 0.5 ), floor( y + 0.5 ), as in get_psf()</span>
+<span class="sd">        * 'flags_or': the bitwise OR of the flags in the circle</span>
+<span class="sd">        * 'flags_npix_any': the number of pixels with any flag set</span>
+<span class="sd">        * 'flags_npix_bad': the number of pixels that bad_flags() calls bad</span>
+<span class="sd">        * 'flags_npix': every pixel whose center is within flag_radius of</span>
+<span class="sd">          (x, y) and that lies on the image. Flagged or not, all are counted.</span>
+<span class="sd">        * 'npix_nonfinite': the number of pixels whose data are not</span>
+<span class="sd">          finite or whose noise (if given) is not finite and positive</span>
+<span class="sd">        All are 0 if ( x, y ) is not on the image or is not finite.</span>
+
+<span class="sd">    """</span>
+    <span class="n">flags</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span> <span class="n">flags</span> <span class="p">)</span>
+    <span class="n">ny</span><span class="p">,</span> <span class="n">nx</span> <span class="o">=</span> <span class="n">flags</span><span class="o">.</span><span class="n">shape</span>
+    <span class="n">on_image</span> <span class="o">=</span> <span class="p">(</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span> <span class="n">x</span> <span class="p">)</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span> <span class="n">y</span> <span class="p">)</span>
+                 <span class="ow">and</span> <span class="o">-</span><span class="mf">0.5</span> <span class="o">&lt;=</span> <span class="n">x</span> <span class="o">&lt;</span> <span class="n">nx</span> <span class="o">-</span> <span class="mf">0.5</span> <span class="ow">and</span> <span class="o">-</span><span class="mf">0.5</span> <span class="o">&lt;=</span> <span class="n">y</span> <span class="o">&lt;</span> <span class="n">ny</span> <span class="o">-</span> <span class="mf">0.5</span> <span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">on_image</span><span class="p">:</span>
+        <span class="k">return</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span> <span class="n">DQ_STATS_KEYS</span><span class="p">,</span> <span class="mi">0</span> <span class="p">)</span>
+
+    <span class="n">aper</span> <span class="o">=</span> <span class="n">CircularAperture</span><span class="p">(</span> <span class="p">(</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="p">),</span> <span class="n">flag_radius</span> <span class="p">)</span><span class="o">.</span><span class="n">to_mask</span><span class="p">(</span> <span class="n">method</span><span class="o">=</span><span class="s1">'center'</span> <span class="p">)</span>
+    <span class="c1"># Pixels of the circle that are on the image; the cutout pads the rest.</span>
+    <span class="n">use</span> <span class="o">=</span> <span class="p">(</span> <span class="n">aper</span><span class="o">.</span><span class="n">data</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="p">)</span> <span class="o">&amp;</span> <span class="n">aper</span><span class="o">.</span><span class="n">cutout</span><span class="p">(</span> <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span> <span class="n">flags</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span> <span class="p">),</span> <span class="n">fill_value</span><span class="o">=</span><span class="kc">False</span> <span class="p">)</span>
+    <span class="n">vals</span> <span class="o">=</span> <span class="n">aper</span><span class="o">.</span><span class="n">cutout</span><span class="p">(</span> <span class="n">flags</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=</span><span class="mi">0</span> <span class="p">)[</span> <span class="n">use</span> <span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span> <span class="n">np</span><span class="o">.</span><span class="n">int64</span> <span class="p">)</span>
+    <span class="n">data_cut</span> <span class="o">=</span> <span class="n">aper</span><span class="o">.</span><span class="n">cutout</span><span class="p">(</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span> <span class="n">data</span> <span class="p">),</span> <span class="n">fill_value</span><span class="o">=</span><span class="mf">0.</span> <span class="p">)[</span> <span class="n">use</span> <span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span> <span class="nb">float</span> <span class="p">)</span>
+    <span class="n">unusable</span> <span class="o">=</span> <span class="o">~</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span> <span class="n">data_cut</span> <span class="p">)</span>
+    <span class="k">if</span> <span class="n">noise</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">noise_cut</span> <span class="o">=</span> <span class="n">aper</span><span class="o">.</span><span class="n">cutout</span><span class="p">(</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span> <span class="n">noise</span> <span class="p">),</span> <span class="n">fill_value</span><span class="o">=</span><span class="mf">1.</span> <span class="p">)[</span> <span class="n">use</span> <span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span> <span class="nb">float</span> <span class="p">)</span>
+        <span class="n">unusable</span> <span class="o">|=</span> <span class="o">~</span><span class="p">(</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span> <span class="n">noise_cut</span> <span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span> <span class="n">noise_cut</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="p">)</span> <span class="p">)</span>
+    <span class="n">ix</span><span class="p">,</span> <span class="n">iy</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span> <span class="n">np</span><span class="o">.</span><span class="n">floor</span><span class="p">(</span> <span class="n">x</span> <span class="o">+</span> <span class="mf">0.5</span> <span class="p">)</span> <span class="p">),</span> <span class="nb">int</span><span class="p">(</span> <span class="n">np</span><span class="o">.</span><span class="n">floor</span><span class="p">(</span> <span class="n">y</span> <span class="o">+</span> <span class="mf">0.5</span> <span class="p">)</span> <span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span> <span class="s1">'flags_center'</span><span class="p">:</span> <span class="nb">int</span><span class="p">(</span> <span class="n">flags</span><span class="p">[</span> <span class="n">iy</span><span class="p">,</span> <span class="n">ix</span> <span class="p">]</span> <span class="p">),</span>
+             <span class="s1">'flags_or'</span><span class="p">:</span> <span class="nb">int</span><span class="p">(</span> <span class="n">np</span><span class="o">.</span><span class="n">bitwise_or</span><span class="o">.</span><span class="n">reduce</span><span class="p">(</span> <span class="n">vals</span> <span class="p">)</span> <span class="p">),</span>
+             <span class="s1">'flags_npix_any'</span><span class="p">:</span> <span class="nb">int</span><span class="p">(</span> <span class="n">np</span><span class="o">.</span><span class="n">count_nonzero</span><span class="p">(</span> <span class="n">vals</span> <span class="p">)</span> <span class="p">),</span>
+             <span class="s1">'flags_npix_bad'</span><span class="p">:</span> <span class="nb">int</span><span class="p">(</span> <span class="n">bad_flags</span><span class="p">(</span> <span class="n">vals</span><span class="p">,</span> <span class="n">ignore_flags</span> <span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="p">),</span>
+             <span class="s1">'flags_npix'</span><span class="p">:</span> <span class="nb">int</span><span class="p">(</span> <span class="n">vals</span><span class="o">.</span><span class="n">size</span> <span class="p">),</span>
+             <span class="s1">'npix_nonfinite'</span><span class="p">:</span> <span class="nb">int</span><span class="p">(</span> <span class="n">unusable</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="p">)</span> <span class="p">}</span></div>
+
+
+
+<div class="viewcode-block" id="dq_flagged">
+<a class="viewcode-back" href="../../api/phrosty.imagesubtraction.dq_flagged.html#phrosty.imagesubtraction.dq_flagged">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">dq_flagged</span><span class="p">(</span> <span class="n">sci_stats</span><span class="p">,</span> <span class="n">templ_stats</span><span class="p">,</span> <span class="n">flag_npix_max</span> <span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Decide whether a science/template pair has too many bad pixels at the object.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">      sci_stats, templ_stats: dict</span>
+<span class="sd">        The output of dq_aperture_stats() for the science and the</span>
+<span class="sd">        template image.</span>
+
+<span class="sd">      flag_npix_max: int</span>
+<span class="sd">        The most bad pixels either image may have.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">      bool</span>
+<span class="sd">        True if either image has more than flag_npix_max bad pixels, or</span>
+<span class="sd">        was not measured.</span>
+
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span> <span class="n">stats</span><span class="p">[</span><span class="s1">'flags_npix'</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">or</span> <span class="n">stats</span><span class="p">[</span><span class="s1">'flags_npix_bad'</span><span class="p">]</span> <span class="o">&gt;</span> <span class="n">flag_npix_max</span>
+                <span class="k">for</span> <span class="n">stats</span> <span class="ow">in</span> <span class="p">(</span> <span class="n">sci_stats</span><span class="p">,</span> <span class="n">templ_stats</span> <span class="p">)</span> <span class="p">)</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">interpolate_over_bad_pixels</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">dataflags</span><span class="p">,</span> <span class="n">ignore_flags</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Interpolate over bad pixels in an image.</span>
 
 <span class="sd">    NOTE: This is stolen from sidecar, and is written by WMWV. Lauren modified it.</span>
@@ -120,8 +264,8 @@
 <span class="sd">        Input data array.</span>
 <span class="sd">    dataflags : ndarray</span>
 <span class="sd">        Input flags array.</span>
-<span class="sd">    bad_pixel_flags : int, optional</span>
-<span class="sd">        Bitwise combination of DQ flags used to identify bad pixels.</span>
+<span class="sd">    ignore_flags : list of str</span>
+<span class="sd">        Names of the DQ flags that don't make a pixel bad; see bad_flags().</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
@@ -133,14 +277,13 @@
 
 <span class="sd">    Notes</span>
 <span class="sd">    -----</span>
-<span class="sd">    This function identifies bad pixels based on the provided `bad_pixel_flags`</span>
+<span class="sd">    This function identifies bad pixels based on the provided `ignore_flags`</span>
 <span class="sd">    and performs interpolation to fill in those pixels.</span>
 <span class="sd">    The interpolation method can be simple (e.g., nearest neighbor) or more sophisticated</span>
 <span class="sd">    (e.g., using neighboring pixel values), depending on the implementation.</span>
 <span class="sd">    """</span>
     <span class="c1"># Create a mask of bad pixels based on the flags</span>
-    <span class="n">bad_pixel_flags</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">**</span> <span class="nb">len</span><span class="p">(</span><span class="n">dqflags</span><span class="o">.</span><span class="n">pixel</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">dqflags</span><span class="o">.</span><span class="n">pixel</span><span class="o">.</span><span class="n">WARM</span> <span class="o">-</span> <span class="n">dqflags</span><span class="o">.</span><span class="n">pixel</span><span class="o">.</span><span class="n">LOW_QE</span>
-    <span class="n">bad_mask</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">data</span><span class="p">)</span> <span class="o">|</span> <span class="p">(</span><span class="n">dataflags</span> <span class="o">&amp;</span> <span class="n">bad_pixel_flags</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">)</span>
+    <span class="n">bad_mask</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">data</span><span class="p">)</span> <span class="o">|</span> <span class="n">bad_flags</span><span class="p">(</span><span class="n">dataflags</span><span class="p">,</span> <span class="n">ignore_flags</span><span class="p">)</span>
     <span class="n">good_pixels</span> <span class="o">=</span> <span class="o">~</span><span class="n">bad_mask</span>
 
     <span class="n">interpolated_data</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
@@ -157,10 +300,12 @@
 
 <div class="viewcode-block" id="sky_subtract">
 <a class="viewcode-back" href="../../api/phrosty.imagesubtraction.sky_subtract.html#phrosty.imagesubtraction.sky_subtract">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">sky_subtract</span><span class="p">(</span> <span class="n">img</span><span class="p">,</span> <span class="n">temp_dir</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">sky_subtract</span><span class="p">(</span> <span class="n">img</span><span class="p">,</span> <span class="n">ignore_flags</span><span class="p">,</span> <span class="n">temp_dir</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
                   <span class="n">nonlinear_threshold</span><span class="o">=</span><span class="mi">1000</span><span class="p">,</span>
                   <span class="n">footprint_radius</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
                   <span class="n">mask_radius</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span>
+                  <span class="n">mask_dq_cores</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+                  <span class="n">mask_dq_cores_nsig</span><span class="o">=</span><span class="mf">20.0</span><span class="p">,</span>
                   <span class="o">**</span><span class="n">kwargs</span> <span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Subtracts background using photutils.</span>
 
@@ -169,9 +314,32 @@
 <span class="sd">      img: snappl.image.Image</span>
 <span class="sd">        Original image.</span>
 
+<span class="sd">      ignore_flags: list of str</span>
+<span class="sd">        Names of the DQ flags that don't make a pixel bad; see</span>
+<span class="sd">        bad_flags().  Bad pixels are filled before sky subtraction.</span>
+
 <span class="sd">      temp_dir: Path, default None</span>
 <span class="sd">        Already-existing directory where we can write a temporary file.</span>
 <span class="sd">        Defaults to photometry.snappl.temp_dir from the config.</span>
+
+<span class="sd">      nonlinear_threshold: float, default 1000</span>
+<span class="sd">        Pixels brighter than this are treated as non-linear and removed</span>
+<span class="sd">        from the kernel-fit mask.</span>
+
+<span class="sd">      footprint_radius: int, default 10</span>
+<span class="sd">        Radius of the footprint used to grow the detection mask.</span>
+
+<span class="sd">      mask_radius: int, default 5</span>
+<span class="sd">        Radius by which the non-linear pixels are grown before they are</span>
+<span class="sd">        removed from the kernel-fit mask.</span>
+
+<span class="sd">      mask_dq_cores: bool, default False</span>
+<span class="sd">        If True, also remove the DQ-flagged (interpolated) pixels of</span>
+<span class="sd">        bright sources from the kernel-fit mask.</span>
+
+<span class="sd">      mask_dq_cores_nsig: float, default 20.0</span>
+<span class="sd">        With mask_dq_cores, a DQ-flagged pixel counts as part of a bright</span>
+<span class="sd">        source if it is brighter than this many times the sky RMS.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
@@ -235,7 +403,7 @@
 
     <span class="n">SNLogger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span> <span class="s2">"Interpolate over bad pixels..."</span><span class="p">)</span>
     <span class="c1"># NOTE: Make interp_mask do something at a later time.</span>
-    <span class="n">interp_data</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">interpolate_over_bad_pixels</span><span class="p">(</span><span class="n">img</span><span class="o">.</span><span class="n">data</span><span class="p">,</span> <span class="n">origimg</span><span class="o">.</span><span class="n">flags</span><span class="p">)</span>
+    <span class="n">interp_data</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">interpolate_over_bad_pixels</span><span class="p">(</span><span class="n">img</span><span class="o">.</span><span class="n">data</span><span class="p">,</span> <span class="n">origimg</span><span class="o">.</span><span class="n">flags</span><span class="p">,</span> <span class="n">ignore_flags</span><span class="p">)</span>
 
     <span class="n">SNLogger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span> <span class="s2">"Beginning sky subtraction..."</span> <span class="p">)</span>
     <span class="c1"># We should talk about where radius_cut_detmask should go now that I have gotten</span>
@@ -260,11 +428,19 @@
     <span class="n">sigma_clip</span> <span class="o">=</span> <span class="n">SigmaClip</span><span class="p">(</span><span class="n">sigma</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span> <span class="n">maxiters</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
     <span class="n">threshold</span> <span class="o">=</span> <span class="n">detect_threshold</span><span class="p">(</span><span class="n">sky_subtracted_data</span><span class="p">,</span> <span class="n">n_sigma</span><span class="o">=</span><span class="mf">20.0</span><span class="p">,</span> <span class="n">sigma_clip</span><span class="o">=</span><span class="n">sigma_clip</span><span class="p">)</span>
 
-    <span class="c1"># Build a mask of pixels that are in the non-linear regime</span>
+    <span class="c1"># Build a mask of pixels that are in the non-linear regime so that unsaturated stars</span>
+    <span class="c1"># set the ratio.</span>
     <span class="n">mask</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">sky_subtracted_data</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">nonlinear_threshold</span>
+    <span class="k">if</span> <span class="n">mask_dq_cores</span><span class="p">:</span>
+        <span class="n">bright</span> <span class="o">=</span> <span class="n">sky_subtracted_data</span> <span class="o">&gt;</span> <span class="n">mask_dq_cores_nsig</span> <span class="o">*</span> <span class="n">rms</span>
+        <span class="n">mask</span> <span class="o">=</span> <span class="n">mask</span> <span class="o">|</span> <span class="p">(</span> <span class="n">bad_flags</span><span class="p">(</span> <span class="n">origimg</span><span class="o">.</span><span class="n">flags</span><span class="p">,</span> <span class="n">ignore_flags</span> <span class="p">)</span> <span class="o">&amp;</span> <span class="n">bright</span> <span class="p">)</span>
     <span class="c1"># Grow individual pixels by mask_radius</span>
     <span class="n">mask_footprint</span> <span class="o">=</span> <span class="n">circular_footprint</span><span class="p">(</span><span class="n">radius</span><span class="o">=</span><span class="n">mask_radius</span><span class="p">)</span>
-    <span class="n">mask</span> <span class="o">=</span> <span class="n">convolve2d</span><span class="p">(</span><span class="n">mask</span><span class="p">,</span> <span class="n">mask_footprint</span><span class="p">,</span> <span class="n">fillvalue</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s2">"same"</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span>
+    <span class="c1"># FFT convolution gives the same mask as a direct convolution, and its run time doesn't grow with</span>
+    <span class="c1">#   mask_radius (about 0.2 s for a 4088 x 4088 image, against 26 s directly for a mask_radius of 21).</span>
+    <span class="n">mask</span> <span class="o">=</span> <span class="n">fftconvolve</span><span class="p">(</span><span class="n">mask</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">),</span> <span class="n">mask_footprint</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">),</span> <span class="n">mode</span><span class="o">=</span><span class="s2">"same"</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mf">0.5</span>
+    <span class="n">SNLogger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span> <span class="sa">f</span><span class="s2">"sky_subtract: </span><span class="si">{</span><span class="nb">int</span><span class="p">(</span><span class="n">mask</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span><span class="si">}</span><span class="s2"> pixels excluded from the kernel-fit mask "</span>
+                   <span class="sa">f</span><span class="s2">"(mask radius </span><span class="si">{</span><span class="n">mask_radius</span><span class="si">}</span><span class="s2">, dq cores </span><span class="si">{</span><span class="s1">'on'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">mask_dq_cores</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'off'</span><span class="si">}</span><span class="s2">)"</span> <span class="p">)</span>
 
     <span class="c1"># Detect without the mask so that diffraction spikes from saturated</span>
     <span class="c1"># stars don't get separated from the core.</span>

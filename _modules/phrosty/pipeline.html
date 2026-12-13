@@ -4,12 +4,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>phrosty.pipeline &#8212; phrosty 0.1.dev1+g1ce1cddfa documentation</title>
+    <title>phrosty.pipeline &#8212; phrosty 0.1.dev1+gc288bbc8b documentation</title>
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=5ecbeea2" />
     <link rel="stylesheet" type="text/css" href="../../_static/basic.css?v=5a6b8c39" />
     <link rel="stylesheet" type="text/css" href="../../_static/alabaster.css?v=f3bc516d" />
     <link rel="stylesheet" type="text/css" href="../../_static/graphviz.css?v=4ae1632d" />
-    <script src="../../_static/documentation_options.js?v=cc780e71"></script>
+    <script src="../../_static/documentation_options.js?v=da01e633"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <link rel="index" title="Index" href="../../genindex.html" />
@@ -110,8 +110,11 @@
 
 <span class="c1"># Imports INTERNAL</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">phrosty</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">phrosty.imagesubtraction</span><span class="w"> </span><span class="kn">import</span> <span class="n">interpolate_over_bad_pixels</span><span class="p">,</span> <span class="n">sky_subtract</span><span class="p">,</span> <span class="n">stampmaker</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">phrosty.diagnostics</span><span class="w"> </span><span class="kn">import</span> <span class="n">subtraction_health</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">phrosty.imagesubtraction</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span> <span class="n">DQ_STATS_KEYS</span><span class="p">,</span> <span class="n">dq_aperture_stats</span><span class="p">,</span> <span class="n">dq_flagged</span><span class="p">,</span> <span class="n">interpolate_over_bad_pixels</span><span class="p">,</span>
+                                        <span class="n">sky_subtract</span><span class="p">,</span> <span class="n">stampmaker</span> <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">phrosty.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">ImageLookupError</span><span class="p">,</span> <span class="n">band_aliases</span><span class="p">,</span> <span class="n">map_band</span><span class="p">,</span> <span class="n">managed_pool</span><span class="p">,</span> <span class="n">rss_report</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">phrosty.zeropoints</span><span class="w"> </span><span class="kn">import</span> <span class="n">NJY_ZEROPOINT</span><span class="p">,</span> <span class="n">star_zeropoints</span><span class="p">,</span> <span class="n">to_njy</span><span class="p">,</span> <span class="n">zeropoint_stars</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">sfft.SpaceSFFTFlow</span><span class="w"> </span><span class="kn">import</span> <span class="n">SpaceSFFT_Flow</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">snappl.dbclient</span><span class="w"> </span><span class="kn">import</span> <span class="n">SNPITDBClient</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">snappl.diaobject</span><span class="w"> </span><span class="kn">import</span> <span class="n">DiaObject</span>
@@ -220,6 +223,14 @@
 
         <span class="c1"># Always save and output these</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">decorr_psf_path</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">decorr_psf_phase_path</span> <span class="o">=</span> <span class="p">{}</span>   <span class="c1"># decorrelated PSF rendered at the object's sub-pixel position</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">phase_xy</span> <span class="o">=</span> <span class="p">{}</span>                <span class="c1"># (x, y) of the object in this image used for that rendering</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">subdiag</span> <span class="o">=</span> <span class="p">{}</span>                 <span class="c1"># subtraction health checks per template (kernel sum, star residue)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">dzp_star</span> <span class="o">=</span> <span class="mf">0.0</span>               <span class="c1"># star-based zeropoint correction (mag) relative to the ensemble</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">n_zp_stars</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">zp_flag</span> <span class="o">=</span> <span class="kc">False</span>
+        <span class="c1"># DQ flags at the object (phrosty.imagesubtraction.dq_aperture_stats); 0 until measured</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">dq_stats</span> <span class="o">=</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span> <span class="n">DQ_STATS_KEYS</span><span class="p">,</span> <span class="mi">0</span> <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">decorr_zptimg_path</span> <span class="o">=</span> <span class="p">{}</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">decorr_diff_path</span> <span class="o">=</span> <span class="p">{}</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">zpt_stamp_path</span> <span class="o">=</span> <span class="p">{}</span>
@@ -244,11 +255,16 @@
 
 <div class="viewcode-block" id="PipelineImage.run_sky_subtract">
 <a class="viewcode-back" href="../../api/phrosty.pipeline.PipelineImage.html#phrosty.pipeline.PipelineImage.run_sky_subtract">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">run_sky_subtract</span><span class="p">(</span> <span class="bp">self</span><span class="p">,</span> <span class="n">mp</span><span class="o">=</span><span class="kc">True</span> <span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Run sky subtraction using photutils.</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">run_sky_subtract</span><span class="p">(</span> <span class="bp">self</span><span class="p">,</span> <span class="n">ra</span><span class="p">,</span> <span class="n">dec</span><span class="p">,</span> <span class="n">mp</span><span class="o">=</span><span class="kc">True</span> <span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Run sky subtraction using photutils, and summarize the DQ flags at the object.</span>
+
+<span class="sd">        The DQ summary is made here because the image's flags are in</span>
+<span class="sd">        memory now; the images are freed before the photometry.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
+<span class="sd">        ra, dec : float</span>
+<span class="sd">            Position of the object, in degrees.</span>
 <span class="sd">        mp : bool, optional</span>
 <span class="sd">            Toggle multiprocessing, by default True</span>
 
@@ -256,11 +272,23 @@
 <span class="sd">        -------</span>
 <span class="sd">        tuple</span>
 <span class="sd">            Tuple containing sky subtracted image, detection</span>
-<span class="sd">            mask array, and sky RMS value.</span>
-<span class="sd">            Output of phrosty.imagesubtraction.sky_subtract().</span>
+<span class="sd">            mask array, and sky RMS value (the output of</span>
+<span class="sd">            phrosty.imagesubtraction.sky_subtract()), followed by the</span>
+<span class="sd">            output of phrosty.imagesubtraction.dq_aperture_stats().</span>
 <span class="sd">        """</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">sky_subtract</span><span class="p">(</span> <span class="bp">self</span><span class="o">.</span><span class="n">image</span><span class="p">,</span> <span class="n">temp_dir</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">temp_dir</span> <span class="p">)</span>
+            <span class="n">ignore_flags</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.dq.ignore_flags'</span> <span class="p">)</span>
+            <span class="n">sfft_cfg</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.sfft'</span> <span class="p">)</span>
+            <span class="n">skysub</span> <span class="o">=</span> <span class="n">sky_subtract</span><span class="p">(</span> <span class="bp">self</span><span class="o">.</span><span class="n">image</span><span class="p">,</span> <span class="n">ignore_flags</span><span class="p">,</span> <span class="n">temp_dir</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">temp_dir</span><span class="p">,</span>
+                                   <span class="n">nonlinear_threshold</span><span class="o">=</span><span class="n">sfft_cfg</span><span class="p">[</span><span class="s1">'nonlinear_threshold'</span><span class="p">],</span>
+                                   <span class="n">footprint_radius</span><span class="o">=</span><span class="n">sfft_cfg</span><span class="p">[</span><span class="s1">'footprint_radius'</span><span class="p">],</span>
+                                   <span class="n">mask_radius</span><span class="o">=</span><span class="n">sfft_cfg</span><span class="p">[</span><span class="s1">'satmask_radius'</span><span class="p">],</span>
+                                   <span class="n">mask_dq_cores</span><span class="o">=</span><span class="n">sfft_cfg</span><span class="p">[</span><span class="s1">'mask_dq_cores'</span><span class="p">],</span>
+                                   <span class="n">mask_dq_cores_nsig</span><span class="o">=</span><span class="n">sfft_cfg</span><span class="p">[</span><span class="s1">'mask_dq_cores_nsig'</span><span class="p">]</span> <span class="p">)</span>
+            <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">get_wcs</span><span class="p">()</span><span class="o">.</span><span class="n">world_to_pixel</span><span class="p">(</span> <span class="n">ra</span><span class="p">,</span> <span class="n">dec</span> <span class="p">)</span>
+            <span class="n">dq_stats</span> <span class="o">=</span> <span class="n">dq_aperture_stats</span><span class="p">(</span> <span class="bp">self</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">data</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">noise</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">flags</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span>
+                                          <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.dq.flag_radius'</span> <span class="p">),</span> <span class="n">ignore_flags</span> <span class="p">)</span>
+            <span class="k">return</span> <span class="p">(</span> <span class="o">*</span><span class="n">skysub</span><span class="p">,</span> <span class="n">dq_stats</span> <span class="p">)</span>
         <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">ex</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">failure_location</span> <span class="o">=</span> <span class="s1">'skysub'</span>
             <span class="n">SNLogger</span><span class="o">.</span><span class="n">exception</span><span class="p">(</span> <span class="n">ex</span> <span class="p">)</span>
@@ -271,7 +299,7 @@
 <a class="viewcode-back" href="../../api/phrosty.pipeline.PipelineImage.html#phrosty.pipeline.PipelineImage.save_sky_subtract_info">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">save_sky_subtract_info</span><span class="p">(</span> <span class="bp">self</span><span class="p">,</span> <span class="n">info</span> <span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Saves the sky-subtracted image, detection mask array,</span>
-<span class="sd">        and sky RMS values to attributes.</span>
+<span class="sd">        sky RMS value and DQ summary at the object to attributes.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
@@ -282,7 +310,66 @@
         <span class="n">SNLogger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span> <span class="sa">f</span><span class="s2">"Saving sky_subtract info for path </span><span class="si">{</span><span class="n">info</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">path</span><span class="si">}</span><span class="s2">"</span> <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">skysub_img</span> <span class="o">=</span> <span class="n">info</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">detmask_img</span> <span class="o">=</span> <span class="n">info</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">skyrms</span> <span class="o">=</span> <span class="n">info</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">skyrms</span> <span class="o">=</span> <span class="n">info</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">dq_stats</span> <span class="o">=</span> <span class="n">info</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span></div>
+
+
+<div class="viewcode-block" id="PipelineImage.get_psf_object">
+<a class="viewcode-back" href="../../api/phrosty.pipeline.PipelineImage.html#phrosty.pipeline.PipelineImage.get_psf_object">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_psf_object</span><span class="p">(</span> <span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Get and cache the snappl PSF object for this image.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">          x, y: float</span>
+<span class="sd">            Pixel position passed to snappl.psf.PSF.get_psf_object()</span>
+<span class="sd">            when the object is made.  Ignored once the object exists.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">          snappl.psf.PSF</span>
+
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">psfobj</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">psftype</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.psf.type'</span> <span class="p">)</span>
+            <span class="c1"># Some PSF types (e.g. STPSF) need no parameters, so params is optional</span>
+            <span class="c1"># (missing, or present but empty, both mean no parameters).</span>
+            <span class="n">psfparams</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.psf.params'</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="p">{}</span> <span class="p">)</span> <span class="ow">or</span> <span class="p">{}</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">psfobj</span> <span class="o">=</span> <span class="n">PSF</span><span class="o">.</span><span class="n">get_psf_object</span><span class="p">(</span> <span class="n">psftype</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="n">y</span><span class="p">,</span>
+                                            <span class="n">band</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">band</span><span class="p">,</span>
+                                            <span class="n">observation_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">observation_id</span><span class="p">,</span>
+                                            <span class="n">sca</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">sca</span><span class="p">,</span>
+                                            <span class="o">**</span><span class="n">psfparams</span> <span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">psfobj</span></div>
+
+
+<div class="viewcode-block" id="PipelineImage.get_phase_stamp">
+<a class="viewcode-back" href="../../api/phrosty.pipeline.PipelineImage.html#phrosty.pipeline.PipelineImage.get_phase_stamp">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_phase_stamp</span><span class="p">(</span> <span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Get a PSF stamp for a point source at (x, y) on the pixel grid.</span>
+
+<span class="sd">        The stamp is centered on the pixel holding (x, y), and the PSF</span>
+<span class="sd">        peak is at the sub-pixel offset (x - x0, y - y0) from the stamp</span>
+<span class="sd">        center.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">          x, y: float</span>
+<span class="sd">            Position of the object on this image, in pixels.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">          stamp: np.array</span>
+<span class="sd">            The PSF stamp, normalized to sum to 1.</span>
+
+<span class="sd">          x0, y0: int</span>
+<span class="sd">            The pixel the stamp is centered on.</span>
+
+<span class="sd">        """</span>
+        <span class="n">x0</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span> <span class="n">np</span><span class="o">.</span><span class="n">floor</span><span class="p">(</span> <span class="n">x</span> <span class="o">+</span> <span class="mf">0.5</span> <span class="p">)</span> <span class="p">)</span>
+        <span class="n">y0</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span> <span class="n">np</span><span class="o">.</span><span class="n">floor</span><span class="p">(</span> <span class="n">y</span> <span class="o">+</span> <span class="mf">0.5</span> <span class="p">)</span> <span class="p">)</span>
+        <span class="n">stamp</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_psf_object</span><span class="p">(</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="p">)</span><span class="o">.</span><span class="n">get_stamp</span><span class="p">(</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">x0</span><span class="o">=</span><span class="n">x0</span><span class="p">,</span> <span class="n">y0</span><span class="o">=</span><span class="n">y0</span> <span class="p">)</span>
+        <span class="k">return</span> <span class="n">stamp</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span> <span class="n">stamp</span> <span class="p">),</span> <span class="n">x0</span><span class="p">,</span> <span class="n">y0</span></div>
 
 
 <div class="viewcode-block" id="PipelineImage.get_psf">
@@ -310,18 +397,7 @@
             <span class="n">x</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span> <span class="n">np</span><span class="o">.</span><span class="n">floor</span><span class="p">(</span> <span class="n">x</span> <span class="o">+</span> <span class="mf">0.5</span> <span class="p">)</span> <span class="p">)</span>
             <span class="n">y</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span> <span class="n">np</span><span class="o">.</span><span class="n">floor</span><span class="p">(</span> <span class="n">y</span> <span class="o">+</span> <span class="mf">0.5</span> <span class="p">)</span> <span class="p">)</span>
 
-            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">psfobj</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-                <span class="n">psftype</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.psf.type'</span> <span class="p">)</span>
-                <span class="c1"># Some PSF types (e.g. STPSF) need no parameters, so params is optional</span>
-                <span class="c1"># (missing, or present but empty, both mean no parameters).</span>
-                <span class="n">psfparams</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.psf.params'</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="p">{}</span> <span class="p">)</span> <span class="ow">or</span> <span class="p">{}</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">psfobj</span> <span class="o">=</span> <span class="n">PSF</span><span class="o">.</span><span class="n">get_psf_object</span><span class="p">(</span> <span class="n">psftype</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="n">y</span><span class="p">,</span>
-                                                <span class="n">band</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">band</span><span class="p">,</span>
-                                                <span class="n">observation_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">observation_id</span><span class="p">,</span>
-                                                <span class="n">sca</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">sca</span><span class="p">,</span>
-                                                <span class="o">**</span><span class="n">psfparams</span> <span class="p">)</span>
-
-            <span class="n">stamp</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">psfobj</span><span class="o">.</span><span class="n">get_stamp</span><span class="p">(</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="p">)</span>
+            <span class="n">stamp</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_psf_object</span><span class="p">(</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="p">)</span><span class="o">.</span><span class="n">get_stamp</span><span class="p">(</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="p">)</span>
             <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">keep_intermediate</span><span class="p">:</span>
                 <span class="n">outfile</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">save_dir</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"psf_</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">.fits"</span>
                 <span class="n">fitsio</span><span class="o">.</span><span class="n">write</span><span class="p">(</span> <span class="n">outfile</span><span class="p">,</span> <span class="n">stamp</span><span class="p">,</span> <span class="n">clobber</span><span class="o">=</span><span class="kc">True</span> <span class="p">)</span>
@@ -416,6 +492,9 @@
 <span class="sd">             Object ID. This is probably a temporary argument. It is only used</span>
 <span class="sd">             if diaobj is None, and is really only used to build a filepath</span>
 <span class="sd">             without "None" in it when saving the light curve parquet file.</span>
+<span class="sd">             It also names the subdirectory of dia_out_dir and intermediate</span>
+<span class="sd">             that this object's files are written to; if oid is None, the</span>
+<span class="sd">             subdirectory is named after diaobj.id.</span>
 
 <span class="sd">           ltcv_prov_tag: str</span>
 <span class="sd">             Provenance tag for light curve. Required to use SN PIT database.</span>
@@ -446,11 +525,15 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">band</span> <span class="o">=</span> <span class="n">map_band</span><span class="p">(</span><span class="n">band</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">oid</span> <span class="o">=</span> <span class="n">oid</span>
 
+        <span class="c1"># Output and intermediate file names don't include the object, so each object gets its own</span>
+        <span class="c1">#   subdirectory; otherwise two objects on the same science/template pair overwrite each</span>
+        <span class="c1">#   other's files (#253).</span>
+        <span class="n">object_subdir</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span> <span class="bp">self</span><span class="o">.</span><span class="n">oid</span> <span class="p">)</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">oid</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">str</span><span class="p">(</span> <span class="bp">self</span><span class="o">.</span><span class="n">diaobj</span><span class="o">.</span><span class="n">id</span> <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">dia_out_dir</span> <span class="o">=</span> <span class="n">pathlib</span><span class="o">.</span><span class="n">Path</span><span class="p">(</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'system.paths.dev_storage'</span> <span class="p">)</span> <span class="p">)</span> <span class="o">/</span> \
-                                         <span class="s1">'phrosty'</span> <span class="o">/</span> <span class="s1">'dia_out_dir'</span>
+                                         <span class="s1">'phrosty'</span> <span class="o">/</span> <span class="s1">'dia_out_dir'</span> <span class="o">/</span> <span class="n">object_subdir</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">dia_out_dir</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">parents</span><span class="o">=</span><span class="kc">True</span> <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">intermediate_dir</span> <span class="o">=</span> <span class="n">pathlib</span><span class="o">.</span><span class="n">Path</span><span class="p">(</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'system.paths.dev_storage'</span> <span class="p">)</span> <span class="p">)</span> <span class="o">/</span> \
-                                              <span class="s1">'phrosty'</span> <span class="o">/</span> <span class="s1">'intermediate'</span>
+                                              <span class="s1">'phrosty'</span> <span class="o">/</span> <span class="s1">'intermediate'</span> <span class="o">/</span> <span class="n">object_subdir</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">intermediate_dir</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">parents</span><span class="o">=</span><span class="kc">True</span> <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">temp_dir_parent</span> <span class="o">=</span> <span class="n">pathlib</span><span class="o">.</span><span class="n">Path</span><span class="p">(</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'system.paths.temp_dir'</span> <span class="p">)</span> <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">temp_dir</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">temp_dir_parent</span> <span class="o">/</span> <span class="nb">str</span><span class="p">(</span><span class="n">uuid</span><span class="o">.</span><span class="n">uuid1</span><span class="p">())</span>
@@ -464,12 +547,15 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">catchfailures</span> <span class="o">=</span> <span class="n">catchfailures</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">failures</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'get_image'</span><span class="p">:</span> <span class="p">[],</span>
                          <span class="s1">'skysub'</span><span class="p">:</span> <span class="p">[],</span>
+                         <span class="s1">'star_zeropoints'</span><span class="p">:</span> <span class="p">[],</span>
                          <span class="s1">'get_psf'</span><span class="p">:</span> <span class="p">[],</span>
                          <span class="s1">'align_and_preconvolve'</span><span class="p">:</span> <span class="p">[],</span>
                          <span class="s1">'find_decorrelation'</span><span class="p">:</span> <span class="p">[],</span>
+                         <span class="s1">'subtraction_health'</span><span class="p">:</span> <span class="p">[],</span>
                          <span class="s1">'subtract'</span><span class="p">:</span> <span class="p">[],</span>
                          <span class="s1">'variance'</span><span class="p">:</span> <span class="p">[],</span>
                          <span class="s1">'apply_decorrelation'</span><span class="p">:</span> <span class="p">[],</span>
+                         <span class="s1">'make_phase_psf'</span><span class="p">:</span> <span class="p">[],</span>
                          <span class="s1">'make_stamps'</span><span class="p">:</span> <span class="p">[]}</span>
 
         <span class="k">if</span> <span class="p">(</span> <span class="n">science_images</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span> <span class="n">science_csv</span> <span class="ow">is</span> <span class="kc">None</span> <span class="p">):</span>
@@ -667,7 +753,7 @@
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">nprocs</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
             <span class="k">with</span> <span class="n">managed_pool</span><span class="p">(</span> <span class="bp">self</span><span class="o">.</span><span class="n">nprocs</span><span class="p">,</span> <span class="n">wait_label</span><span class="o">=</span><span class="s1">'skysub_wait'</span> <span class="p">)</span> <span class="k">as</span> <span class="n">pool</span><span class="p">:</span>
                 <span class="k">for</span> <span class="n">img</span> <span class="ow">in</span> <span class="n">all_imgs</span><span class="p">:</span>
-                    <span class="n">pool</span><span class="o">.</span><span class="n">apply_async</span><span class="p">(</span> <span class="n">img</span><span class="o">.</span><span class="n">run_sky_subtract</span><span class="p">,</span> <span class="p">(),</span> <span class="p">{},</span>
+                    <span class="n">pool</span><span class="o">.</span><span class="n">apply_async</span><span class="p">(</span> <span class="n">img</span><span class="o">.</span><span class="n">run_sky_subtract</span><span class="p">,</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">diaobj</span><span class="o">.</span><span class="n">ra</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">diaobj</span><span class="o">.</span><span class="n">dec</span><span class="p">),</span> <span class="p">{},</span>
                                       <span class="n">callback</span><span class="o">=</span><span class="n">img</span><span class="o">.</span><span class="n">save_sky_subtract_info</span><span class="p">,</span>
                                       <span class="n">error_callback</span><span class="o">=</span><span class="n">partial</span><span class="p">(</span><span class="n">log_error</span><span class="p">,</span> <span class="n">img</span><span class="p">)</span> <span class="p">)</span>
 
@@ -679,7 +765,7 @@
         <span class="k">else</span><span class="p">:</span>
             <span class="k">for</span> <span class="n">img</span> <span class="ow">in</span> <span class="n">all_imgs</span><span class="p">:</span>
                 <span class="k">try</span><span class="p">:</span>
-                    <span class="n">img</span><span class="o">.</span><span class="n">save_sky_subtract_info</span><span class="p">(</span> <span class="n">img</span><span class="o">.</span><span class="n">run_sky_subtract</span><span class="p">(</span> <span class="n">mp</span><span class="o">=</span><span class="kc">False</span> <span class="p">)</span> <span class="p">)</span>
+                    <span class="n">img</span><span class="o">.</span><span class="n">save_sky_subtract_info</span><span class="p">(</span> <span class="n">img</span><span class="o">.</span><span class="n">run_sky_subtract</span><span class="p">(</span> <span class="bp">self</span><span class="o">.</span><span class="n">diaobj</span><span class="o">.</span><span class="n">ra</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">diaobj</span><span class="o">.</span><span class="n">dec</span><span class="p">,</span> <span class="n">mp</span><span class="o">=</span><span class="kc">False</span> <span class="p">)</span> <span class="p">)</span>
                 <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
                     <span class="n">SNLogger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span> <span class="sa">f</span><span class="s1">'Sky subtraction failure on </span><span class="si">{</span><span class="n">img</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">path</span><span class="si">}</span><span class="s1">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s1">.'</span> <span class="p">)</span>
                     <span class="n">img</span><span class="o">.</span><span class="n">failure_location</span> <span class="o">=</span> <span class="s1">'skysub'</span>
@@ -758,7 +844,8 @@
         <span class="n">hdr_sci</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span> <span class="s1">'NAXIS'</span><span class="p">,</span> <span class="p">(</span><span class="s1">'NAXIS1'</span><span class="p">,</span> <span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="p">),</span> <span class="n">after</span><span class="o">=</span><span class="kc">True</span> <span class="p">)</span>
         <span class="n">hdr_sci</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span> <span class="s1">'NAXIS1'</span><span class="p">,</span> <span class="p">(</span><span class="s1">'NAXIS2'</span><span class="p">,</span> <span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="p">),</span> <span class="n">after</span><span class="o">=</span><span class="kc">True</span> <span class="p">)</span>
         <span class="n">data_sci</span> <span class="o">=</span> <span class="n">sci_image</span><span class="o">.</span><span class="n">skysub_img</span><span class="o">.</span><span class="n">data</span>
-        <span class="n">noise_sci</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">interpolate_over_bad_pixels</span><span class="p">(</span><span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">noise</span><span class="p">,</span> <span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">flags</span><span class="p">)</span>
+        <span class="n">ignore_flags</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.dq.ignore_flags'</span> <span class="p">)</span>
+        <span class="n">noise_sci</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">interpolate_over_bad_pixels</span><span class="p">(</span><span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">noise</span><span class="p">,</span> <span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">flags</span><span class="p">,</span> <span class="n">ignore_flags</span><span class="p">)</span>
         <span class="n">var_sci</span> <span class="o">=</span> <span class="n">noise_sci</span> <span class="o">**</span> <span class="mi">2</span>
 
         <span class="n">hdr_templ</span> <span class="o">=</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">get_wcs</span><span class="p">()</span><span class="o">.</span><span class="n">get_astropy_wcs</span><span class="p">()</span><span class="o">.</span><span class="n">to_header</span><span class="p">(</span> <span class="n">relax</span><span class="o">=</span><span class="kc">True</span> <span class="p">)</span>
@@ -766,7 +853,7 @@
         <span class="n">hdr_templ</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span> <span class="s1">'NAXIS'</span><span class="p">,</span> <span class="p">(</span><span class="s1">'NAXIS1'</span><span class="p">,</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="p">),</span> <span class="n">after</span><span class="o">=</span><span class="kc">True</span> <span class="p">)</span>
         <span class="n">hdr_templ</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span> <span class="s1">'NAXIS1'</span><span class="p">,</span> <span class="p">(</span><span class="s1">'NAXIS2'</span><span class="p">,</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="p">),</span> <span class="n">after</span><span class="o">=</span><span class="kc">True</span> <span class="p">)</span>
         <span class="n">data_templ</span> <span class="o">=</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">skysub_img</span><span class="o">.</span><span class="n">data</span>
-        <span class="n">noise_templ</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">interpolate_over_bad_pixels</span><span class="p">(</span><span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">noise</span><span class="p">,</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">flags</span><span class="p">)</span>
+        <span class="n">noise_templ</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">interpolate_over_bad_pixels</span><span class="p">(</span><span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">noise</span><span class="p">,</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">flags</span><span class="p">,</span> <span class="n">ignore_flags</span><span class="p">)</span>
         <span class="n">var_templ</span> <span class="o">=</span> <span class="n">noise_templ</span> <span class="o">**</span> <span class="mi">2</span>
 
         <span class="n">sci_psf</span> <span class="o">=</span> <span class="n">sci_image</span><span class="o">.</span><span class="n">psf_data</span>
@@ -806,9 +893,159 @@
         <span class="k">return</span> <span class="n">sfftifier</span></div>
 
 
+<div class="viewcode-block" id="Pipeline.make_phase_psf">
+<a class="viewcode-back" href="../../api/phrosty.pipeline.Pipeline.html#phrosty.pipeline.Pipeline.make_phase_psf">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">make_phase_psf</span><span class="p">(</span> <span class="bp">self</span><span class="p">,</span> <span class="n">sfftifier</span><span class="p">,</span> <span class="n">sci_image</span> <span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Make the decorrelated photometry PSF at the DiaObject's sub-pixel position.</span>
+
+<span class="sd">        The science PSF is rendered at the object's sub-pixel position,</span>
+<span class="sd">        cross-convolved with the resampled template PSF, and filtered</span>
+<span class="sd">        with the decorrelation kernel.  This is the same chain SFFT uses</span>
+<span class="sd">        to go from PSF_Ctarget to decorr_psf, except that decorr_psf is</span>
+<span class="sd">        rendered with no sub-pixel offset.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">          sfftifier: SpaceSFFT_Flow</span>
+<span class="sd">            The SFFT object for this science/template pair, after</span>
+<span class="sd">            find_decorrelation() has run.</span>
+
+<span class="sd">          sci_image: phrosty.pipeline.PipelineImage</span>
+<span class="sd">            The science image.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">          decorr_psf: np.array</span>
+<span class="sd">            The decorrelated PSF stamp.</span>
+
+<span class="sd">          x, y: float</span>
+<span class="sd">            Position of the DiaObject on the science image, in pixels.</span>
+
+<span class="sd">          x0, y0: int</span>
+<span class="sd">            The pixel the stamp is centered on.</span>
+
+<span class="sd">        """</span>
+        <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">=</span> <span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">get_wcs</span><span class="p">()</span><span class="o">.</span><span class="n">world_to_pixel</span><span class="p">(</span> <span class="bp">self</span><span class="o">.</span><span class="n">diaobj</span><span class="o">.</span><span class="n">ra</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">diaobj</span><span class="o">.</span><span class="n">dec</span> <span class="p">)</span>
+        <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span> <span class="n">x</span> <span class="p">),</span> <span class="nb">float</span><span class="p">(</span> <span class="n">y</span> <span class="p">)</span>
+        <span class="n">stamp</span><span class="p">,</span> <span class="n">x0</span><span class="p">,</span> <span class="n">y0</span> <span class="o">=</span> <span class="n">sci_image</span><span class="o">.</span><span class="n">get_phase_stamp</span><span class="p">(</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="p">)</span>
+        <span class="n">op</span> <span class="o">=</span> <span class="n">sfftifier</span><span class="o">.</span><span class="n">op</span>
+        <span class="n">stamp_sfft</span> <span class="o">=</span> <span class="n">op</span><span class="o">.</span><span class="n">ascontiguousarray</span><span class="p">(</span> <span class="n">op</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span> <span class="n">op</span><span class="o">.</span><span class="n">transpose_if_needed</span><span class="p">(</span> <span class="n">stamp</span> <span class="p">)</span> <span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span> <span class="p">)</span>
+        <span class="n">conv_stamp</span> <span class="o">=</span> <span class="n">op</span><span class="o">.</span><span class="n">FFT_CONVOLVE</span><span class="p">(</span> <span class="n">stamp_sfft</span><span class="p">,</span> <span class="n">sfftifier</span><span class="o">.</span><span class="n">PSF_resamp_object</span><span class="p">,</span> <span class="n">PAD_FILL_VALUE</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span>
+                                      <span class="n">NAN_FILL_VALUE</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">NORMALIZE_KERNEL</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">FORCE_OUTPUT_C_CONTIGUOUS</span><span class="o">=</span><span class="kc">True</span> <span class="p">)</span>
+        <span class="n">decorr_psf</span> <span class="o">=</span> <span class="n">op</span><span class="o">.</span><span class="n">asnumpy</span><span class="p">(</span> <span class="n">sfftifier</span><span class="o">.</span><span class="n">apply_decorrelation</span><span class="p">(</span> <span class="n">conv_stamp</span> <span class="p">)</span> <span class="p">)</span>
+        <span class="k">return</span> <span class="n">decorr_psf</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">x0</span><span class="p">,</span> <span class="n">y0</span></div>
+
+
+<div class="viewcode-block" id="Pipeline.star_zeropoints">
+<a class="viewcode-back" href="../../api/phrosty.pipeline.Pipeline.html#phrosty.pipeline.Pipeline.star_zeropoints">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">star_zeropoints</span><span class="p">(</span> <span class="bp">self</span> <span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Check each image's header zeropoint against field stars.</span>
+
+<span class="sd">        See phrosty.zeropoints.zeropoint_stars() and</span>
+<span class="sd">        phrosty.zeropoints.star_zeropoints().  Sets dzp_star,</span>
+<span class="sd">        n_zp_stars, and zp_flag on every image that hasn't failed.  The</span>
+<span class="sd">        first science image is the reference.</span>
+
+<span class="sd">        If an image's stars can't be measured, that image gets no</span>
+<span class="sd">        correction and is flagged (zp_flag True), but it still goes on</span>
+<span class="sd">        to subtraction and photometry.  With catchfailures, the failure</span>
+<span class="sd">        is recorded in self.failures['star_zeropoints']; otherwise it is</span>
+<span class="sd">        raised.</span>
+
+<span class="sd">        """</span>
+        <span class="n">images</span> <span class="o">=</span> <span class="p">[</span> <span class="n">i</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">science_images</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">template_images</span> <span class="k">if</span> <span class="n">i</span><span class="o">.</span><span class="n">failure_location</span> <span class="ow">is</span> <span class="kc">None</span> <span class="p">]</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span> <span class="n">images</span> <span class="p">)</span> <span class="o">&lt;</span> <span class="mi">2</span><span class="p">:</span>
+            <span class="n">SNLogger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span> <span class="s2">"Fewer than two images, so no star zeropoint check."</span> <span class="p">)</span>
+            <span class="k">return</span>
+
+        <span class="n">zp_cfg</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.zeropoint'</span> <span class="p">)</span>
+        <span class="n">star_selection</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.star_selection'</span> <span class="p">)</span>
+        <span class="n">daostarfinder</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.daostarfinder'</span> <span class="p">)</span>
+
+        <span class="n">catalogs</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="n">zp_header</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">pimg</span> <span class="ow">in</span> <span class="n">images</span><span class="p">:</span>
+            <span class="n">name</span> <span class="o">=</span> <span class="n">pimg</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">zp_header</span><span class="p">[</span> <span class="n">name</span> <span class="p">]</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span> <span class="n">pimg</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">get_zeropoint</span><span class="p">()</span> <span class="p">)</span>
+                <span class="n">catalogs</span><span class="p">[</span> <span class="n">name</span> <span class="p">]</span> <span class="o">=</span> <span class="n">zeropoint_stars</span><span class="p">(</span> <span class="n">pimg</span><span class="o">.</span><span class="n">skysub_img</span><span class="o">.</span><span class="n">data</span><span class="p">,</span> <span class="n">pimg</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">flags</span><span class="p">,</span> <span class="n">pimg</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">get_wcs</span><span class="p">(),</span>
+                                                    <span class="n">star_selection</span><span class="p">,</span> <span class="n">daostarfinder</span><span class="p">,</span>
+                                                    <span class="n">edge_border</span><span class="o">=</span><span class="n">zp_cfg</span><span class="p">[</span><span class="s1">'edge_border'</span><span class="p">],</span>
+                                                    <span class="n">dq_halfwidth</span><span class="o">=</span><span class="n">zp_cfg</span><span class="p">[</span><span class="s1">'dq_halfwidth'</span><span class="p">],</span>
+                                                    <span class="n">ignore_flags</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span>
+                                                        <span class="s1">'photometry.phrosty.dq.ignore_flags'</span> <span class="p">),</span>
+                                                    <span class="n">sky_annulus</span><span class="o">=</span><span class="n">zp_cfg</span><span class="p">[</span><span class="s1">'sky_annulus'</span><span class="p">],</span>
+                                                    <span class="n">aperture_radius</span><span class="o">=</span><span class="n">zp_cfg</span><span class="p">[</span><span class="s1">'aperture_radius'</span><span class="p">],</span>
+                                                    <span class="n">aperture_corr_radius</span><span class="o">=</span><span class="n">zp_cfg</span><span class="p">[</span><span class="s1">'aperture_corr_radius'</span><span class="p">],</span>
+                                                    <span class="n">nstars_max</span><span class="o">=</span><span class="n">zp_cfg</span><span class="p">[</span><span class="s1">'nstars_max'</span><span class="p">]</span> <span class="p">)</span>
+            <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+                <span class="n">SNLogger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span> <span class="sa">f</span><span class="s1">'Star zeropoint failure on </span><span class="si">{</span><span class="n">pimg</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">path</span><span class="si">}</span><span class="s1">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s1">.'</span> <span class="p">)</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">catchfailures</span><span class="p">:</span>
+                    <span class="k">raise</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">failures</span><span class="p">[</span><span class="s1">'star_zeropoints'</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span> <span class="n">pimg</span><span class="o">.</span><span class="n">fail_info_indiv</span> <span class="p">)</span>
+                <span class="n">catalogs</span><span class="p">[</span> <span class="n">name</span> <span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span> <span class="p">(</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">3</span> <span class="p">)</span> <span class="p">)</span>
+
+        <span class="n">corrections</span> <span class="o">=</span> <span class="n">star_zeropoints</span><span class="p">(</span> <span class="n">catalogs</span><span class="p">,</span> <span class="n">zp_header</span><span class="p">,</span> <span class="n">ref_name</span><span class="o">=</span><span class="n">images</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
+                                       <span class="n">sci_names</span><span class="o">=</span><span class="p">[</span> <span class="n">i</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">science_images</span> <span class="p">],</span>
+                                       <span class="n">match_radius_arcsec</span><span class="o">=</span><span class="n">zp_cfg</span><span class="p">[</span><span class="s1">'match_radius_arcsec'</span><span class="p">],</span>
+                                       <span class="n">nmatch_min</span><span class="o">=</span><span class="n">zp_cfg</span><span class="p">[</span><span class="s1">'nmatch_min'</span><span class="p">],</span>
+                                       <span class="n">ratio_clip</span><span class="o">=</span><span class="n">zp_cfg</span><span class="p">[</span><span class="s1">'ratio_clip'</span><span class="p">],</span>
+                                       <span class="n">flag_mag</span><span class="o">=</span><span class="n">zp_cfg</span><span class="p">[</span><span class="s1">'flag_mag'</span><span class="p">]</span> <span class="p">)</span>
+        <span class="k">for</span> <span class="n">pimg</span> <span class="ow">in</span> <span class="n">images</span><span class="p">:</span>
+            <span class="n">name</span> <span class="o">=</span> <span class="n">pimg</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span>
+            <span class="n">pimg</span><span class="o">.</span><span class="n">dzp_star</span><span class="p">,</span> <span class="n">pimg</span><span class="o">.</span><span class="n">n_zp_stars</span><span class="p">,</span> <span class="n">pimg</span><span class="o">.</span><span class="n">zp_flag</span> <span class="o">=</span> <span class="n">corrections</span><span class="p">[</span> <span class="n">name</span> <span class="p">]</span>
+            <span class="n">header</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">zp_header</span><span class="p">[</span><span class="w"> </span><span class="n">name</span><span class="w"> </span><span class="p">]</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">zp_header</span> <span class="k">else</span> <span class="s2">"unknown"</span>
+            <span class="n">SNLogger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span> <span class="sa">f</span><span class="s2">"star zeropoint: </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: header </span><span class="si">{</span><span class="n">header</span><span class="si">}</span><span class="s2">, "</span>
+                           <span class="sa">f</span><span class="s2">"star correction </span><span class="si">{</span><span class="n">pimg</span><span class="o">.</span><span class="n">dzp_star</span><span class="si">:</span><span class="s2">+.4f</span><span class="si">}</span><span class="s2"> mag "</span>
+                           <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="n">pimg</span><span class="o">.</span><span class="n">n_zp_stars</span><span class="si">}</span><span class="s2"> stars)</span><span class="si">{</span><span class="s1">'  FLAG'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">pimg</span><span class="o">.</span><span class="n">zp_flag</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}</span><span class="s2">"</span> <span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="Pipeline.subtraction_health">
+<a class="viewcode-back" href="../../api/phrosty.pipeline.Pipeline.html#phrosty.pipeline.Pipeline.subtraction_health">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">subtraction_health</span><span class="p">(</span> <span class="bp">self</span><span class="p">,</span> <span class="n">sfftifier</span><span class="p">,</span> <span class="n">sci_image</span><span class="p">,</span> <span class="n">templ_image</span> <span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Check the subtraction's photometric ratio against stars.</span>
+
+<span class="sd">        Reads the photometry.phrosty.diagnostics, star_selection, and</span>
+<span class="sd">        daostarfinder config settings and calls</span>
+<span class="sd">        phrosty.diagnostics.subtraction_health(); see there.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">          sfftifier: SpaceSFFT_Flow</span>
+<span class="sd">            The SFFT object for this science/template pair, after</span>
+<span class="sd">            find_decorrelation() has run.</span>
+
+<span class="sd">          sci_image: phrosty.pipeline.PipelineImage</span>
+<span class="sd">            The science image.</span>
+
+<span class="sd">          templ_image: phrosty.pipeline.PipelineImage</span>
+<span class="sd">            The template image.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">          results: dict</span>
+<span class="sd">            See phrosty.diagnostics.subtraction_health().</span>
+
+<span class="sd">        """</span>
+        <span class="n">diag_cfg</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.diagnostics'</span> <span class="p">)</span>
+        <span class="k">return</span> <span class="n">subtraction_health</span><span class="p">(</span> <span class="n">sfftifier</span><span class="p">,</span>
+                                   <span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">flags</span><span class="p">,</span> <span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">get_wcs</span><span class="p">(),</span>
+                                   <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">flags</span><span class="p">,</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">get_wcs</span><span class="p">(),</span>
+                                   <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.star_selection'</span> <span class="p">),</span>
+                                   <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.daostarfinder'</span> <span class="p">),</span>
+                                   <span class="n">edge_border</span><span class="o">=</span><span class="n">diag_cfg</span><span class="p">[</span><span class="s1">'edge_border'</span><span class="p">],</span>
+                                   <span class="n">coverage_halfwidth</span><span class="o">=</span><span class="n">diag_cfg</span><span class="p">[</span><span class="s1">'coverage_halfwidth'</span><span class="p">],</span>
+                                   <span class="n">dq_halfwidth</span><span class="o">=</span><span class="n">diag_cfg</span><span class="p">[</span><span class="s1">'dq_halfwidth'</span><span class="p">],</span>
+                                   <span class="n">ignore_flags</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.dq.ignore_flags'</span> <span class="p">),</span>
+                                   <span class="n">sky_annulus</span><span class="o">=</span><span class="n">diag_cfg</span><span class="p">[</span><span class="s1">'sky_annulus'</span><span class="p">],</span>
+                                   <span class="n">sky_npix_min</span><span class="o">=</span><span class="n">diag_cfg</span><span class="p">[</span><span class="s1">'sky_npix_min'</span><span class="p">],</span>
+                                   <span class="n">aperture_radius</span><span class="o">=</span><span class="n">diag_cfg</span><span class="p">[</span><span class="s1">'aperture_radius'</span><span class="p">],</span>
+                                   <span class="n">nstars_max</span><span class="o">=</span><span class="n">diag_cfg</span><span class="p">[</span><span class="s1">'nstars_max'</span><span class="p">]</span> <span class="p">)</span></div>
+
+
 <div class="viewcode-block" id="Pipeline.phot_at_coords">
 <a class="viewcode-back" href="../../api/phrosty.pipeline.Pipeline.html#phrosty.pipeline.Pipeline.phot_at_coords">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">phot_at_coords</span><span class="p">(</span> <span class="bp">self</span><span class="p">,</span> <span class="n">img</span><span class="p">,</span> <span class="n">psf</span><span class="p">,</span> <span class="n">pxcoords</span><span class="o">=</span><span class="p">(</span><span class="mi">50</span><span class="p">,</span> <span class="mi">50</span><span class="p">),</span> <span class="n">ap_r</span><span class="o">=</span><span class="mi">3</span> <span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">phot_at_coords</span><span class="p">(</span> <span class="bp">self</span><span class="p">,</span> <span class="n">img</span><span class="p">,</span> <span class="n">psf</span><span class="p">,</span> <span class="n">pxcoords</span><span class="o">=</span><span class="p">(</span><span class="mi">50</span><span class="p">,</span> <span class="mi">50</span><span class="p">),</span> <span class="n">ap_r</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">fitcoords</span><span class="o">=</span><span class="kc">None</span> <span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Do photometry at forced set of pixel coordinates.</span>
 
 <span class="sd">        Parameters</span>
@@ -825,15 +1062,21 @@
 <span class="sd">          ap_r: float</span>
 <span class="sd">            Radius of aperture.</span>
 
+<span class="sd">          fitcoords: tuple of (float, float), default None</span>
+<span class="sd">            If given, the PSF fit is centered here instead of at</span>
+<span class="sd">            pxcoords.  Used with photometry.phrosty.psf.phase_correct,</span>
+<span class="sd">            where the PSF already has the object's sub-pixel offset, so</span>
+<span class="sd">            the fit is centered on the integer pixel.</span>
+
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
 <span class="sd">          results: dict</span>
 <span class="sd">            Keys and values are:</span>
-<span class="sd">            * 'aperture_sum': flux in aperture of radius ap_r</span>
-<span class="sd">            * 'flux_fit': flux from PSF photometry</span>
-<span class="sd">            * 'flux_fit_err': uncertainty on flux_fit</span>
-<span class="sd">            * 'mag_fit': instrumental magnitude (i.e. no zeropoint) from flux_fit</span>
-<span class="sd">            * 'mag_fit_err': uncertainty on mag_fit</span>
+<span class="sd">            * 'inst_aperture_flux': flux in aperture of radius ap_r, in the image's units</span>
+<span class="sd">            * 'inst_flux': flux from PSF photometry, in the image's units</span>
+<span class="sd">            * 'inst_flux_err': uncertainty on inst_flux</span>
+<span class="sd">            * 'inst_mag': instrumental magnitude (i.e. no zeropoint) from inst_flux</span>
+<span class="sd">            * 'mag_err': uncertainty on inst_mag</span>
 
 <span class="sd">            All values are floats.</span>
 
@@ -843,6 +1086,10 @@
         <span class="n">init</span><span class="o">.</span><span class="n">rename_column</span><span class="p">(</span> <span class="s1">'aperture_sum'</span><span class="p">,</span> <span class="s1">'flux_init'</span> <span class="p">)</span>
         <span class="n">init</span><span class="o">.</span><span class="n">rename_column</span><span class="p">(</span> <span class="s1">'x_center'</span><span class="p">,</span> <span class="s1">'x_init'</span> <span class="p">)</span>
         <span class="n">init</span><span class="o">.</span><span class="n">rename_column</span><span class="p">(</span> <span class="s1">'y_center'</span><span class="p">,</span> <span class="s1">'y_init'</span> <span class="p">)</span>
+        <span class="k">if</span> <span class="n">fitcoords</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="c1"># The PSF already has the object's sub-pixel offset, so center the fit on the integer pixel.</span>
+            <span class="n">init</span><span class="p">[</span><span class="s1">'x_init'</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span> <span class="nb">float</span><span class="p">(</span> <span class="n">fitcoords</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="p">)</span> <span class="p">]</span>
+            <span class="n">init</span><span class="p">[</span><span class="s1">'y_init'</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span> <span class="nb">float</span><span class="p">(</span> <span class="n">fitcoords</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="p">)</span> <span class="p">]</span>
         <span class="n">final</span> <span class="o">=</span> <span class="n">img</span><span class="o">.</span><span class="n">psf_phot</span><span class="p">(</span> <span class="n">init_params</span><span class="o">=</span><span class="n">init</span><span class="p">,</span>
                               <span class="n">psf</span><span class="o">=</span><span class="n">psf</span><span class="p">,</span>
                               <span class="n">forced_phot</span><span class="o">=</span><span class="kc">True</span>
@@ -855,16 +1102,17 @@
         <span class="c1"># Debug LNA 20251202</span>
         <span class="c1"># self.resid_img = resid_img</span>
 
-        <span class="n">flux</span> <span class="o">=</span> <span class="n">final</span><span class="p">[</span><span class="s1">'flux_fit'</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
-        <span class="n">flux_err</span> <span class="o">=</span> <span class="n">final</span><span class="p">[</span><span class="s1">'flux_err'</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
-        <span class="n">mag</span> <span class="o">=</span> <span class="o">-</span><span class="mf">2.5</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">log10</span><span class="p">(</span><span class="n">final</span><span class="p">[</span><span class="s2">"flux_fit"</span><span class="p">][</span><span class="mi">0</span><span class="p">])</span>
+        <span class="n">inst_flux</span> <span class="o">=</span> <span class="n">final</span><span class="p">[</span><span class="s1">'flux_fit'</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+        <span class="n">inst_flux_err</span> <span class="o">=</span> <span class="n">final</span><span class="p">[</span><span class="s1">'flux_err'</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+        <span class="n">inst_mag</span> <span class="o">=</span> <span class="o">-</span><span class="mf">2.5</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">log10</span><span class="p">(</span><span class="n">final</span><span class="p">[</span><span class="s2">"flux_fit"</span><span class="p">][</span><span class="mi">0</span><span class="p">])</span>
         <span class="n">mag_err</span> <span class="o">=</span> <span class="p">(</span><span class="mf">2.5</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="mi">10</span><span class="p">))</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">final</span><span class="p">[</span><span class="s2">"flux_err"</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="n">final</span><span class="p">[</span><span class="s2">"flux_fit"</span><span class="p">][</span><span class="mi">0</span><span class="p">])</span>
 
         <span class="n">results_dict</span> <span class="o">=</span> <span class="p">{</span>
-                        <span class="s1">'flux'</span><span class="p">:</span> <span class="n">flux</span><span class="p">,</span>
-                        <span class="s1">'flux_err'</span><span class="p">:</span> <span class="n">flux_err</span><span class="p">,</span>
-                        <span class="s1">'aperture_sum'</span><span class="p">:</span> <span class="n">init</span><span class="p">[</span><span class="s1">'flux_init'</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span>  <span class="c1"># Has to be renamed and named back because photutils.</span>
-                        <span class="s1">'mag'</span><span class="p">:</span> <span class="n">mag</span><span class="p">,</span>
+                        <span class="s1">'inst_flux'</span><span class="p">:</span> <span class="n">inst_flux</span><span class="p">,</span>
+                        <span class="s1">'inst_flux_err'</span><span class="p">:</span> <span class="n">inst_flux_err</span><span class="p">,</span>
+                        <span class="c1"># Has to be renamed and named back because photutils.</span>
+                        <span class="s1">'inst_aperture_flux'</span><span class="p">:</span> <span class="n">init</span><span class="p">[</span><span class="s1">'flux_init'</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span>
+                        <span class="s1">'inst_mag'</span><span class="p">:</span> <span class="n">inst_mag</span><span class="p">,</span>
                         <span class="s1">'mag_err'</span><span class="p">:</span> <span class="n">mag_err</span>
                         <span class="p">}</span>
 
@@ -892,10 +1140,11 @@
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
 <span class="sd">          results_dict: dict</span>
-<span class="sd">            Dictionary with keys sci_name, templ_name, success, ra,</span>
-<span class="sd">            dec, mjd, band, observation_id, sca, template_observation_id,</span>
-<span class="sd">            template_sca, zpt, aperture_sum, flux_fit, flux_fit_err,</span>
-<span class="sd">            mag_fit, and mag_fit_err.</span>
+<span class="sd">            Dictionary with the light-curve columns of one</span>
+<span class="sd">            science/template pair (see make_lightcurve()).  flux,</span>
+<span class="sd">            flux_err and aperture_flux are in nJy, zpt is NJY_ZEROPOINT,</span>
+<span class="sd">            and the inst_ columns hold the values on the image's own</span>
+<span class="sd">            zeropoint inst_zpt.</span>
 
 <span class="sd">        """</span>
 
@@ -905,12 +1154,16 @@
         <span class="c1"># Required results keys</span>
         <span class="n">req_results_keys</span> <span class="o">=</span> <span class="p">[</span><span class="s1">'mjd'</span><span class="p">,</span> <span class="s1">'flux'</span><span class="p">,</span> <span class="s1">'flux_err'</span><span class="p">,</span> <span class="s1">'zpt'</span><span class="p">,</span> <span class="s1">'NEA'</span><span class="p">,</span> <span class="s1">'sky_rms'</span><span class="p">,</span>
                             <span class="s1">'observation_id'</span><span class="p">,</span> <span class="s1">'sca'</span><span class="p">,</span> <span class="s1">'pix_x'</span><span class="p">,</span> <span class="s1">'pix_y'</span><span class="p">]</span>
-        <span class="n">phrosty_results_keys</span> <span class="o">=</span> <span class="p">[</span><span class="s1">'science_name'</span><span class="p">,</span> <span class="s1">'template_name'</span><span class="p">,</span>
-                                <span class="s1">'science_id'</span><span class="p">,</span> <span class="s1">'template_id'</span><span class="p">,</span>
-                                <span class="s1">'template_observation_id'</span><span class="p">,</span> <span class="s1">'template_sca'</span><span class="p">,</span>
-                                <span class="s1">'aperture_sum'</span><span class="p">,</span> <span class="s1">'mag'</span><span class="p">,</span> <span class="s1">'mag_err'</span><span class="p">,</span> <span class="s1">'success'</span><span class="p">]</span>
+        <span class="n">phrosty_results_keys</span> <span class="o">=</span> <span class="p">[</span><span class="s1">'sci_name'</span><span class="p">,</span> <span class="s1">'templ_name'</span><span class="p">,</span>
+                                <span class="s1">'sci_id'</span><span class="p">,</span> <span class="s1">'templ_id'</span><span class="p">,</span>
+                                <span class="s1">'templ_observation_id'</span><span class="p">,</span> <span class="s1">'templ_sca'</span><span class="p">,</span>
+                                <span class="s1">'aperture_flux'</span><span class="p">,</span> <span class="s1">'mag'</span><span class="p">,</span> <span class="s1">'mag_err'</span><span class="p">,</span> <span class="s1">'success'</span><span class="p">,</span>
+                                <span class="s1">'phase_correct'</span><span class="p">,</span> <span class="s1">'kernel_sum'</span><span class="p">,</span> <span class="s1">'star_ratio'</span><span class="p">,</span> <span class="s1">'star_resid'</span><span class="p">,</span> <span class="s1">'n_check_stars'</span><span class="p">,</span>
+                                <span class="s1">'zpt_header'</span><span class="p">,</span> <span class="s1">'dzp_star'</span><span class="p">,</span> <span class="s1">'n_zp_stars'</span><span class="p">,</span> <span class="s1">'zp_flag'</span><span class="p">,</span>
+                                <span class="s1">'inst_flux'</span><span class="p">,</span> <span class="s1">'inst_flux_err'</span><span class="p">,</span> <span class="s1">'inst_zpt'</span><span class="p">,</span> <span class="s1">'inst_aperture_flux'</span><span class="p">,</span> <span class="s1">'inst_mag'</span><span class="p">,</span> <span class="s1">'dq_flag'</span><span class="p">]</span>
+        <span class="n">dq_keys</span> <span class="o">=</span> <span class="p">[</span> <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">prefix</span><span class="si">}</span><span class="s1">_</span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s1">'</span> <span class="k">for</span> <span class="n">prefix</span> <span class="ow">in</span> <span class="p">(</span> <span class="s1">'sci'</span><span class="p">,</span> <span class="s1">'templ'</span> <span class="p">)</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">DQ_STATS_KEYS</span> <span class="p">]</span>
 
-        <span class="n">results_keys</span> <span class="o">=</span> <span class="n">req_results_keys</span> <span class="o">+</span> <span class="n">phrosty_results_keys</span>
+        <span class="n">results_keys</span> <span class="o">=</span> <span class="n">req_results_keys</span> <span class="o">+</span> <span class="n">phrosty_results_keys</span> <span class="o">+</span> <span class="n">dq_keys</span>
         <span class="n">results_dict</span> <span class="o">=</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">results_keys</span><span class="p">}</span>
 
         <span class="c1"># Required results keys</span>
@@ -923,22 +1176,42 @@
         <span class="n">results_dict</span><span class="p">[</span><span class="s1">'pix_y'</span><span class="p">]</span> <span class="o">=</span> <span class="n">pix_y</span>
 
         <span class="c1"># phrosty results keys</span>
-        <span class="n">results_dict</span><span class="p">[</span><span class="s1">'science_name'</span><span class="p">]</span> <span class="o">=</span> <span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span>
-        <span class="n">results_dict</span><span class="p">[</span><span class="s1">'template_name'</span><span class="p">]</span> <span class="o">=</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span>
-        <span class="n">results_dict</span><span class="p">[</span><span class="s1">'science_id'</span><span class="p">]</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
-        <span class="n">results_dict</span><span class="p">[</span><span class="s1">'template_id'</span><span class="p">]</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
-        <span class="n">results_dict</span><span class="p">[</span><span class="s1">'template_observation_id'</span><span class="p">]</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">observation_id</span><span class="p">)</span>
-        <span class="n">results_dict</span><span class="p">[</span><span class="s1">'template_sca'</span><span class="p">]</span> <span class="o">=</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">sca</span>
+        <span class="n">results_dict</span><span class="p">[</span><span class="s1">'sci_name'</span><span class="p">]</span> <span class="o">=</span> <span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span>
+        <span class="n">results_dict</span><span class="p">[</span><span class="s1">'templ_name'</span><span class="p">]</span> <span class="o">=</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span>
+        <span class="n">results_dict</span><span class="p">[</span><span class="s1">'sci_id'</span><span class="p">]</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="n">results_dict</span><span class="p">[</span><span class="s1">'templ_id'</span><span class="p">]</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="n">results_dict</span><span class="p">[</span><span class="s1">'templ_observation_id'</span><span class="p">]</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">observation_id</span><span class="p">)</span>
+        <span class="n">results_dict</span><span class="p">[</span><span class="s1">'templ_sca'</span><span class="p">]</span> <span class="o">=</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">sca</span>
         <span class="n">results_dict</span><span class="p">[</span><span class="s1">'success'</span><span class="p">]</span> <span class="o">=</span> <span class="kc">False</span>
+        <span class="n">health</span> <span class="o">=</span> <span class="n">sci_image</span><span class="o">.</span><span class="n">subdiag</span><span class="o">.</span><span class="n">get</span><span class="p">(</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="p">{}</span> <span class="p">)</span>
+        <span class="n">results_dict</span><span class="p">[</span><span class="s1">'kernel_sum'</span><span class="p">]</span> <span class="o">=</span> <span class="n">health</span><span class="o">.</span><span class="n">get</span><span class="p">(</span> <span class="s1">'kernel_sum'</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span> <span class="p">)</span>
+        <span class="n">results_dict</span><span class="p">[</span><span class="s1">'star_ratio'</span><span class="p">]</span> <span class="o">=</span> <span class="n">health</span><span class="o">.</span><span class="n">get</span><span class="p">(</span> <span class="s1">'star_ratio'</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span> <span class="p">)</span>
+        <span class="n">results_dict</span><span class="p">[</span><span class="s1">'star_resid'</span><span class="p">]</span> <span class="o">=</span> <span class="n">health</span><span class="o">.</span><span class="n">get</span><span class="p">(</span> <span class="s1">'star_resid'</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span> <span class="p">)</span>
+        <span class="n">results_dict</span><span class="p">[</span><span class="s1">'n_check_stars'</span><span class="p">]</span> <span class="o">=</span> <span class="n">health</span><span class="o">.</span><span class="n">get</span><span class="p">(</span> <span class="s1">'n_check_stars'</span><span class="p">,</span> <span class="mi">0</span> <span class="p">)</span>
+        <span class="k">for</span> <span class="n">prefix</span><span class="p">,</span> <span class="n">pimg</span> <span class="ow">in</span> <span class="p">(</span> <span class="p">(</span> <span class="s1">'sci'</span><span class="p">,</span> <span class="n">sci_image</span> <span class="p">),</span> <span class="p">(</span> <span class="s1">'templ'</span><span class="p">,</span> <span class="n">templ_image</span> <span class="p">)</span> <span class="p">):</span>
+            <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">val</span> <span class="ow">in</span> <span class="n">pimg</span><span class="o">.</span><span class="n">dq_stats</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+                <span class="n">results_dict</span><span class="p">[</span> <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">prefix</span><span class="si">}</span><span class="s1">_</span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s1">'</span> <span class="p">]</span> <span class="o">=</span> <span class="n">val</span>
+        <span class="n">results_dict</span><span class="p">[</span><span class="s1">'dq_flag'</span><span class="p">]</span> <span class="o">=</span> <span class="n">dq_flagged</span><span class="p">(</span> <span class="n">sci_image</span><span class="o">.</span><span class="n">dq_stats</span><span class="p">,</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">dq_stats</span><span class="p">,</span>
+                                              <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.dq.flag_npix_max'</span> <span class="p">)</span> <span class="p">)</span>
+        <span class="n">use_phase</span> <span class="o">=</span> <span class="p">(</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.psf.phase_correct'</span> <span class="p">)</span>
+                      <span class="ow">and</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span> <span class="ow">in</span> <span class="n">sci_image</span><span class="o">.</span><span class="n">decorr_psf_phase_path</span> <span class="p">)</span>
+        <span class="n">results_dict</span><span class="p">[</span><span class="s1">'phase_correct'</span><span class="p">]</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span> <span class="n">use_phase</span> <span class="p">)</span>
 
         <span class="k">try</span><span class="p">:</span>
             <span class="n">results_dict</span><span class="p">[</span><span class="s1">'mjd'</span><span class="p">]</span> <span class="o">=</span> <span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">mjd</span>
 
             <span class="c1"># Additional phrosty keys</span>
-            <span class="n">diff_img</span> <span class="o">=</span> <span class="n">CompressedFITSImage</span><span class="p">(</span> <span class="n">filepath</span><span class="o">=</span><span class="n">sci_image</span><span class="o">.</span><span class="n">diff_stamp_path</span><span class="p">[</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span> <span class="p">],</span>
-                                            <span class="n">noisepath</span><span class="o">=</span><span class="n">sci_image</span><span class="o">.</span><span class="n">diff_var_stamp_path</span><span class="p">[</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span> <span class="p">]</span>
-                                          <span class="p">)</span>
-            <span class="n">psf_img</span> <span class="o">=</span> <span class="n">CompressedFITSImage</span><span class="p">(</span> <span class="n">filepath</span><span class="o">=</span><span class="n">sci_image</span><span class="o">.</span><span class="n">decorr_psf_path</span><span class="p">[</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span> <span class="p">]</span> <span class="p">)</span>
+            <span class="k">if</span> <span class="n">use_phase</span><span class="p">:</span>
+                <span class="c1"># the phase-rendered PSF lives on the science pixel grid, so measure on the full-frame</span>
+                <span class="c1"># difference image at the same (x, y) that was used to render it</span>
+                <span class="n">diff_img</span> <span class="o">=</span> <span class="n">CompressedFITSImage</span><span class="p">(</span> <span class="n">filepath</span><span class="o">=</span><span class="n">sci_image</span><span class="o">.</span><span class="n">decorr_diff_path</span><span class="p">[</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span> <span class="p">],</span>
+                                                <span class="n">noisepath</span><span class="o">=</span><span class="n">sci_image</span><span class="o">.</span><span class="n">diff_var_path</span><span class="p">[</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span> <span class="p">]</span> <span class="p">)</span>
+                <span class="n">psf_img</span> <span class="o">=</span> <span class="n">CompressedFITSImage</span><span class="p">(</span> <span class="n">filepath</span><span class="o">=</span><span class="n">sci_image</span><span class="o">.</span><span class="n">decorr_psf_phase_path</span><span class="p">[</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span> <span class="p">]</span> <span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">diff_img</span> <span class="o">=</span> <span class="n">CompressedFITSImage</span><span class="p">(</span> <span class="n">filepath</span><span class="o">=</span><span class="n">sci_image</span><span class="o">.</span><span class="n">diff_stamp_path</span><span class="p">[</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span> <span class="p">],</span>
+                                                <span class="n">noisepath</span><span class="o">=</span><span class="n">sci_image</span><span class="o">.</span><span class="n">diff_var_stamp_path</span><span class="p">[</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span> <span class="p">]</span>
+                                              <span class="p">)</span>
+                <span class="n">psf_img</span> <span class="o">=</span> <span class="n">CompressedFITSImage</span><span class="p">(</span> <span class="n">filepath</span><span class="o">=</span><span class="n">sci_image</span><span class="o">.</span><span class="n">decorr_psf_path</span><span class="p">[</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span> <span class="p">]</span> <span class="p">)</span>
 
             <span class="c1"># Make sure the files are there.  Has side effect of loading the header and data.</span>
             <span class="n">diff_img</span><span class="o">.</span><span class="n">get_data</span><span class="p">(</span> <span class="n">which</span><span class="o">=</span><span class="s1">'data'</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="kc">True</span> <span class="p">)</span>
@@ -950,19 +1223,40 @@
             <span class="n">SNLogger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span> <span class="s2">"...make_phot_info_dict getting psf"</span> <span class="p">)</span>
             <span class="n">coord</span> <span class="o">=</span> <span class="n">SkyCoord</span><span class="p">(</span><span class="n">ra</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">diaobj</span><span class="o">.</span><span class="n">ra</span> <span class="o">*</span> <span class="n">u</span><span class="o">.</span><span class="n">deg</span><span class="p">,</span> <span class="n">dec</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">diaobj</span><span class="o">.</span><span class="n">dec</span> <span class="o">*</span> <span class="n">u</span><span class="o">.</span><span class="n">deg</span><span class="p">)</span>
             <span class="n">pxcoords</span> <span class="o">=</span> <span class="n">skycoord_to_pixel</span><span class="p">(</span> <span class="n">coord</span><span class="p">,</span> <span class="n">diff_img</span><span class="o">.</span><span class="n">get_wcs</span><span class="p">()</span><span class="o">.</span><span class="n">get_astropy_wcs</span><span class="p">()</span> <span class="p">)</span>
+            <span class="n">fitcoords</span> <span class="o">=</span> <span class="kc">None</span>
+            <span class="k">if</span> <span class="n">use_phase</span><span class="p">:</span>
+                <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">x0</span><span class="p">,</span> <span class="n">y0</span> <span class="o">=</span> <span class="n">sci_image</span><span class="o">.</span><span class="n">phase_xy</span><span class="p">[</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span> <span class="p">]</span>
+                <span class="n">pxcoords</span> <span class="o">=</span> <span class="p">(</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="p">)</span>
+                <span class="n">fitcoords</span> <span class="o">=</span> <span class="p">(</span> <span class="n">x0</span><span class="p">,</span> <span class="n">y0</span> <span class="p">)</span>
             <span class="n">psf</span> <span class="o">=</span> <span class="n">PSF</span><span class="o">.</span><span class="n">get_psf_object</span><span class="p">(</span> <span class="s1">'OversampledImagePSF'</span><span class="p">,</span>
                                     <span class="n">x</span><span class="o">=</span><span class="n">diff_img</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">/</span><span class="mf">2.</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="n">diff_img</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">/</span><span class="mf">2.</span><span class="p">,</span>
                                     <span class="n">oversample_factor</span><span class="o">=</span><span class="mf">1.</span><span class="p">,</span>
                                     <span class="n">data</span><span class="o">=</span><span class="n">psf_img</span><span class="o">.</span><span class="n">data</span> <span class="p">)</span>
 
             <span class="n">SNLogger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span> <span class="s2">"...make_phot_info_dict doing photometry"</span> <span class="p">)</span>
-            <span class="n">results_dict</span><span class="o">.</span><span class="n">update</span><span class="p">(</span> <span class="bp">self</span><span class="o">.</span><span class="n">phot_at_coords</span><span class="p">(</span> <span class="n">diff_img</span><span class="p">,</span> <span class="n">psf</span><span class="p">,</span> <span class="n">pxcoords</span><span class="o">=</span><span class="n">pxcoords</span><span class="p">,</span> <span class="n">ap_r</span><span class="o">=</span><span class="n">ap_r</span><span class="p">)</span> <span class="p">)</span>
+            <span class="n">results_dict</span><span class="o">.</span><span class="n">update</span><span class="p">(</span> <span class="bp">self</span><span class="o">.</span><span class="n">phot_at_coords</span><span class="p">(</span> <span class="n">diff_img</span><span class="p">,</span> <span class="n">psf</span><span class="p">,</span> <span class="n">pxcoords</span><span class="o">=</span><span class="n">pxcoords</span><span class="p">,</span> <span class="n">ap_r</span><span class="o">=</span><span class="n">ap_r</span><span class="p">,</span>
+                                                      <span class="n">fitcoords</span><span class="o">=</span><span class="n">fitcoords</span> <span class="p">)</span> <span class="p">)</span>
             <span class="c1"># Add additional info to the results dictionary so it can be merged into a nice file later.</span>
             <span class="n">SNLogger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span> <span class="s2">"...make_phot_info_dict getting zeropoint"</span> <span class="p">)</span>
 
             <span class="c1"># NOTE: We will need to worry about SED and zeropoints once we have</span>
             <span class="c1"># a clearer idea of how we will handle this.</span>
-            <span class="n">results_dict</span><span class="p">[</span><span class="s1">'zpt'</span><span class="p">]</span> <span class="o">=</span> <span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">get_zeropoint</span><span class="p">(</span><span class="n">pix_x</span><span class="p">,</span> <span class="n">pix_y</span><span class="p">)</span>
+            <span class="n">results_dict</span><span class="p">[</span><span class="s1">'zpt_header'</span><span class="p">]</span> <span class="o">=</span> <span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">get_zeropoint</span><span class="p">(</span><span class="n">pix_x</span><span class="p">,</span> <span class="n">pix_y</span><span class="p">)</span>
+            <span class="n">results_dict</span><span class="p">[</span><span class="s1">'dzp_star'</span><span class="p">]</span> <span class="o">=</span> <span class="n">sci_image</span><span class="o">.</span><span class="n">dzp_star</span>
+            <span class="n">results_dict</span><span class="p">[</span><span class="s1">'n_zp_stars'</span><span class="p">]</span> <span class="o">=</span> <span class="n">sci_image</span><span class="o">.</span><span class="n">n_zp_stars</span>
+            <span class="n">results_dict</span><span class="p">[</span><span class="s1">'zp_flag'</span><span class="p">]</span> <span class="o">=</span> <span class="n">sci_image</span><span class="o">.</span><span class="n">zp_flag</span>
+            <span class="c1"># Optionally correct the header zeropoint with the star-based one.</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.zeropoint.star_calibrate'</span> <span class="p">):</span>
+                <span class="n">results_dict</span><span class="p">[</span><span class="s1">'inst_zpt'</span><span class="p">]</span> <span class="o">=</span> <span class="n">results_dict</span><span class="p">[</span><span class="s1">'zpt_header'</span><span class="p">]</span> <span class="o">+</span> <span class="n">sci_image</span><span class="o">.</span><span class="n">dzp_star</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">results_dict</span><span class="p">[</span><span class="s1">'inst_zpt'</span><span class="p">]</span> <span class="o">=</span> <span class="n">results_dict</span><span class="p">[</span><span class="s1">'zpt_header'</span><span class="p">]</span>
+            <span class="c1"># Report every image on the common zeropoint NJY_ZEROPOINT, so that fluxes are in nJy and</span>
+            <span class="c1"># comparable between images; zpt keeps mag_AB = -2.5 log10( flux ) + zpt true.</span>
+            <span class="n">results_dict</span><span class="p">[</span><span class="s1">'flux'</span><span class="p">]</span> <span class="o">=</span> <span class="n">to_njy</span><span class="p">(</span> <span class="n">results_dict</span><span class="p">[</span><span class="s1">'inst_flux'</span><span class="p">],</span> <span class="n">results_dict</span><span class="p">[</span><span class="s1">'inst_zpt'</span><span class="p">]</span> <span class="p">)</span>
+            <span class="n">results_dict</span><span class="p">[</span><span class="s1">'flux_err'</span><span class="p">]</span> <span class="o">=</span> <span class="n">to_njy</span><span class="p">(</span> <span class="n">results_dict</span><span class="p">[</span><span class="s1">'inst_flux_err'</span><span class="p">],</span> <span class="n">results_dict</span><span class="p">[</span><span class="s1">'inst_zpt'</span><span class="p">]</span> <span class="p">)</span>
+            <span class="n">results_dict</span><span class="p">[</span><span class="s1">'aperture_flux'</span><span class="p">]</span> <span class="o">=</span> <span class="n">to_njy</span><span class="p">(</span> <span class="n">results_dict</span><span class="p">[</span><span class="s1">'inst_aperture_flux'</span><span class="p">],</span> <span class="n">results_dict</span><span class="p">[</span><span class="s1">'inst_zpt'</span><span class="p">]</span> <span class="p">)</span>
+            <span class="n">results_dict</span><span class="p">[</span><span class="s1">'mag'</span><span class="p">]</span> <span class="o">=</span> <span class="n">results_dict</span><span class="p">[</span><span class="s1">'inst_mag'</span><span class="p">]</span> <span class="o">+</span> <span class="n">results_dict</span><span class="p">[</span><span class="s1">'inst_zpt'</span><span class="p">]</span>
+            <span class="n">results_dict</span><span class="p">[</span><span class="s1">'zpt'</span><span class="p">]</span> <span class="o">=</span> <span class="n">NJY_ZEROPOINT</span>
             <span class="n">results_dict</span><span class="p">[</span><span class="s1">'success'</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
             <span class="n">SNLogger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span> <span class="s2">"...make_phot_info_dict done."</span> <span class="p">)</span>
 
@@ -1225,9 +1519,9 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">results_dict</span> <span class="o">=</span> <span class="p">{</span>
             <span class="c1"># Required keys in specified order</span>
             <span class="s1">'mjd'</span><span class="p">:</span> <span class="p">[],</span>  <span class="c1"># Days, float</span>
-            <span class="s1">'flux'</span><span class="p">:</span> <span class="p">[],</span>  <span class="c1"># DN/s, float</span>
-            <span class="s1">'flux_err'</span><span class="p">:</span> <span class="p">[],</span>  <span class="c1"># DN/s, float</span>
-            <span class="s1">'zpt'</span><span class="p">:</span> <span class="p">[],</span>  <span class="c1"># AB mag of object is m = -2.5 * log(flux) + zpt, float</span>
+            <span class="s1">'flux'</span><span class="p">:</span> <span class="p">[],</span>  <span class="c1"># nJy, float</span>
+            <span class="s1">'flux_err'</span><span class="p">:</span> <span class="p">[],</span>  <span class="c1"># nJy, float</span>
+            <span class="s1">'zpt'</span><span class="p">:</span> <span class="p">[],</span>  <span class="c1"># AB mag of object is m = -2.5 * log(flux) + zpt; always NJY_ZEROPOINT, float</span>
             <span class="s1">'NEA'</span><span class="p">:</span> <span class="p">[],</span>  <span class="c1"># px^2, float</span>
             <span class="s1">'sky_rms'</span><span class="p">:</span> <span class="p">[],</span>  <span class="c1"># DN/s, float</span>
             <span class="s1">'observation_id'</span><span class="p">:</span> <span class="p">[],</span>  <span class="c1"># string, temporary name</span>
@@ -1236,15 +1530,46 @@
             <span class="s1">'pix_y'</span><span class="p">:</span> <span class="p">[],</span>  <span class="c1"># y-position of SN on detector w/ 0-offset, float</span>
 
             <span class="c1"># Additional phrosty keys</span>
-            <span class="s1">'science_name'</span><span class="p">:</span> <span class="p">[],</span>
-            <span class="s1">'template_name'</span><span class="p">:</span> <span class="p">[],</span>
-            <span class="s1">'science_id'</span><span class="p">:</span> <span class="p">[],</span>
-            <span class="s1">'template_id'</span><span class="p">:</span> <span class="p">[],</span>
-            <span class="s1">'template_observation_id'</span><span class="p">:</span> <span class="p">[],</span>
-            <span class="s1">'template_sca'</span><span class="p">:</span> <span class="p">[],</span>
-            <span class="s1">'aperture_sum'</span><span class="p">:</span> <span class="p">[],</span>
-            <span class="s1">'mag'</span><span class="p">:</span> <span class="p">[],</span>
-            <span class="s1">'mag_err'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'sci_name'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'templ_name'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'sci_id'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'templ_id'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'templ_observation_id'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'templ_sca'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'aperture_flux'</span><span class="p">:</span> <span class="p">[],</span>  <span class="c1"># nJy</span>
+            <span class="s1">'mag'</span><span class="p">:</span> <span class="p">[],</span>  <span class="c1"># AB mag</span>
+            <span class="s1">'mag_err'</span><span class="p">:</span> <span class="p">[],</span>  <span class="c1"># uncertainty on mag and inst_mag</span>
+            <span class="c1"># the same measurements on the science image's own zeropoint inst_zpt</span>
+            <span class="s1">'inst_flux'</span><span class="p">:</span> <span class="p">[],</span>  <span class="c1"># DN/s</span>
+            <span class="s1">'inst_flux_err'</span><span class="p">:</span> <span class="p">[],</span>  <span class="c1"># DN/s</span>
+            <span class="s1">'inst_zpt'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'inst_aperture_flux'</span><span class="p">:</span> <span class="p">[],</span>  <span class="c1"># DN/s</span>
+            <span class="s1">'inst_mag'</span><span class="p">:</span> <span class="p">[],</span>  <span class="c1"># instrumental mag</span>
+            <span class="c1"># diagnostics</span>
+            <span class="s1">'phase_correct'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'kernel_sum'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'star_ratio'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'star_resid'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'n_check_stars'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="c1"># zpt diagnostics</span>
+            <span class="s1">'zpt_header'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'dzp_star'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'n_zp_stars'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'zp_flag'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="c1"># DQ flags within photometry.phrosty.dq.flag_radius of the object, on the science and the template image</span>
+            <span class="s1">'sci_flags_center'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'sci_flags_or'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'sci_flags_npix_any'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'sci_flags_npix_bad'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'sci_flags_npix'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'sci_npix_nonfinite'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'templ_flags_center'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'templ_flags_or'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'templ_flags_npix_any'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'templ_flags_npix_bad'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'templ_flags_npix'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'templ_npix_nonfinite'</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s1">'dq_flag'</span><span class="p">:</span> <span class="p">[],</span>
             <span class="s1">'success'</span><span class="p">:</span> <span class="p">[]</span>
         <span class="p">}</span>
 
@@ -1422,6 +1747,10 @@
             <span class="n">SNLogger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span> <span class="s2">"Running sky subtraction"</span> <span class="p">)</span>
             <span class="k">with</span> <span class="n">nvtx</span><span class="o">.</span><span class="n">annotate</span><span class="p">(</span> <span class="s2">"skysub"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="mh">0xff8888</span> <span class="p">):</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">sky_sub_all_images</span><span class="p">()</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.zeropoint.star_check'</span> <span class="p">):</span>
+                <span class="n">SNLogger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span> <span class="s2">"Checking per-exposure zeropoints against stars"</span> <span class="p">)</span>
+                <span class="k">with</span> <span class="n">nvtx</span><span class="o">.</span><span class="n">annotate</span><span class="p">(</span> <span class="s2">"star_zeropoints"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="mh">0xff8888</span> <span class="p">):</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">star_zeropoints</span><span class="p">()</span>
             <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">mem_trace</span><span class="p">:</span>
                 <span class="n">SNLogger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span> <span class="sa">f</span><span class="s2">"Memory after sky_subtract: </span><span class="si">{</span><span class="n">rss_report</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span> <span class="p">)</span>
 
@@ -1468,8 +1797,8 @@
                                 <span class="n">sfftifier</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">align_and_pre_convolve</span><span class="p">(</span> <span class="n">templ_image</span><span class="o">=</span><span class="n">templ_image</span><span class="p">,</span>
                                                                          <span class="n">sci_image</span><span class="o">=</span><span class="n">sci_image</span>
                                                                        <span class="p">)</span>
-                                <span class="n">mess</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
-                                <span class="n">aligned_templ_path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dia_out_dir</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"aligned_</span><span class="si">{</span><span class="n">mess</span><span class="si">}</span><span class="s2">"</span>
+                                <span class="n">pair_names_str</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
+                                <span class="n">aligned_templ_path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dia_out_dir</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"aligned_</span><span class="si">{</span><span class="n">pair_names_str</span><span class="si">}</span><span class="s2">"</span>
                                 <span class="n">sci_image</span><span class="o">.</span><span class="n">aligned_templ_img_path</span><span class="p">[</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span> <span class="p">]</span> <span class="o">=</span> <span class="n">aligned_templ_path</span>
                                 <span class="bp">self</span><span class="o">.</span><span class="n">write_fits_file</span><span class="p">(</span><span class="n">sfftifier</span><span class="o">.</span><span class="n">op</span><span class="o">.</span><span class="n">asnumpy</span><span class="p">(</span><span class="n">sfftifier</span><span class="o">.</span><span class="n">PixA_resamp_object</span><span class="p">),</span>
                                                      <span class="n">sfftifier</span><span class="o">.</span><span class="n">hdr_target</span><span class="p">,</span> <span class="n">aligned_templ_path</span><span class="p">)</span>
@@ -1487,8 +1816,8 @@
                         <span class="k">with</span> <span class="n">nvtx</span><span class="o">.</span><span class="n">annotate</span><span class="p">(</span> <span class="s2">"subtraction"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="mh">0x44ccff</span> <span class="p">):</span>
                             <span class="k">try</span><span class="p">:</span>
                                 <span class="n">sfftifier</span><span class="o">.</span><span class="n">sfft_subtract</span><span class="p">()</span>
-                                <span class="n">mess</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
-                                <span class="n">undecorr_diff_path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dia_out_dir</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"diff_</span><span class="si">{</span><span class="n">mess</span><span class="si">}</span><span class="s2">"</span>
+                                <span class="n">pair_names_str</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
+                                <span class="n">undecorr_diff_path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dia_out_dir</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"diff_</span><span class="si">{</span><span class="n">pair_names_str</span><span class="si">}</span><span class="s2">"</span>
                                 <span class="n">sci_image</span><span class="o">.</span><span class="n">diff_undecorr_img_path</span><span class="p">[</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span> <span class="p">]</span> <span class="o">=</span> <span class="n">undecorr_diff_path</span>
                                 <span class="bp">self</span><span class="o">.</span><span class="n">write_fits_file</span><span class="p">(</span><span class="n">sfftifier</span><span class="o">.</span><span class="n">op</span><span class="o">.</span><span class="n">asnumpy</span><span class="p">(</span><span class="n">sfftifier</span><span class="o">.</span><span class="n">PixA_DIFF</span><span class="p">),</span>
                                                      <span class="n">sfftifier</span><span class="o">.</span><span class="n">hdr_target</span><span class="p">,</span> <span class="n">undecorr_diff_path</span><span class="p">)</span>
@@ -1515,8 +1844,8 @@
                         <span class="k">with</span> <span class="n">nvtx</span><span class="o">.</span><span class="n">annotate</span><span class="p">(</span> <span class="s2">"variance"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="mh">0x44ccff</span> <span class="p">):</span>
                             <span class="k">try</span><span class="p">:</span>
                                 <span class="n">diff_var</span> <span class="o">=</span> <span class="n">sfftifier</span><span class="o">.</span><span class="n">create_variance_image</span><span class="p">()</span>
-                                <span class="n">mess</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
-                                <span class="n">diff_var_path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dia_out_dir</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"diff_var_</span><span class="si">{</span><span class="n">mess</span><span class="si">}</span><span class="s2">"</span>
+                                <span class="n">pair_names_str</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
+                                <span class="n">diff_var_path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dia_out_dir</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"diff_var_</span><span class="si">{</span><span class="n">pair_names_str</span><span class="si">}</span><span class="s2">"</span>
                                 <span class="n">sci_image</span><span class="o">.</span><span class="n">diff_var_path</span><span class="p">[</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span> <span class="p">]</span> <span class="o">=</span> <span class="n">diff_var_path</span>
                                 <span class="bp">self</span><span class="o">.</span><span class="n">write_fits_file</span><span class="p">(</span><span class="n">sfftifier</span><span class="o">.</span><span class="n">op</span><span class="o">.</span><span class="n">asnumpy</span><span class="p">(</span><span class="n">diff_var</span><span class="p">),</span>
                                                      <span class="n">sfftifier</span><span class="o">.</span><span class="n">hdr_target</span><span class="p">,</span> <span class="n">diff_var_path</span><span class="p">)</span>
@@ -1529,12 +1858,25 @@
                         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">mem_trace</span><span class="p">:</span>
                             <span class="n">SNLogger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span> <span class="sa">f</span><span class="s2">"Memory after find_decorrelation and variance: </span><span class="si">{</span><span class="n">rss_report</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span> <span class="p">)</span>
 
+                    <span class="k">if</span> <span class="p">(</span> <span class="s1">'find_decorrelation'</span> <span class="ow">in</span> <span class="n">steps</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">i_failed_gpu</span>
+                         <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.diagnostics.health_check'</span> <span class="p">)</span> <span class="p">):</span>
+                        <span class="n">SNLogger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span> <span class="s2">"...subtraction_health"</span> <span class="p">)</span>
+                        <span class="k">with</span> <span class="n">nvtx</span><span class="o">.</span><span class="n">annotate</span><span class="p">(</span> <span class="s2">"subtraction_health"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="mh">0x44ccff</span> <span class="p">):</span>
+                            <span class="k">try</span><span class="p">:</span>
+                                <span class="n">sci_image</span><span class="o">.</span><span class="n">subdiag</span><span class="p">[</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span> <span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">subtraction_health</span><span class="p">(</span>
+                                    <span class="n">sfftifier</span><span class="p">,</span> <span class="n">sci_image</span><span class="p">,</span> <span class="n">templ_image</span> <span class="p">)</span>
+                            <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+                                <span class="n">i_failed_gpu</span> <span class="o">=</span> <span class="kc">True</span>
+                                <span class="n">SNLogger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span> <span class="sa">f</span><span class="s1">'Failure in subtraction_health! Reason: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s1">'</span> <span class="p">)</span>
+                                <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">catchfailures</span><span class="p">:</span>
+                                    <span class="bp">self</span><span class="o">.</span><span class="n">failures</span><span class="p">[</span><span class="s1">'subtraction_health'</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">fail_info</span><span class="p">)</span>
+
                     <span class="k">if</span> <span class="s1">'apply_decorrelation'</span> <span class="ow">in</span> <span class="n">steps</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">i_failed_gpu</span><span class="p">:</span>
                         <span class="k">try</span><span class="p">:</span>
-                            <span class="n">mess</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
-                            <span class="n">decorr_psf_path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dia_out_dir</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"decorr_psf_</span><span class="si">{</span><span class="n">mess</span><span class="si">}</span><span class="s2">"</span>
-                            <span class="n">decorr_zptimg_path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dia_out_dir</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"decorr_zptimg_</span><span class="si">{</span><span class="n">mess</span><span class="si">}</span><span class="s2">"</span>
-                            <span class="n">decorr_diff_path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dia_out_dir</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"decorr_diff_</span><span class="si">{</span><span class="n">mess</span><span class="si">}</span><span class="s2">"</span>
+                            <span class="n">pair_names_str</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
+                            <span class="n">decorr_psf_path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dia_out_dir</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"decorr_psf_</span><span class="si">{</span><span class="n">pair_names_str</span><span class="si">}</span><span class="s2">"</span>
+                            <span class="n">decorr_zptimg_path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dia_out_dir</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"decorr_zptimg_</span><span class="si">{</span><span class="n">pair_names_str</span><span class="si">}</span><span class="s2">"</span>
+                            <span class="n">decorr_diff_path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dia_out_dir</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"decorr_diff_</span><span class="si">{</span><span class="n">pair_names_str</span><span class="si">}</span><span class="s2">"</span>
 
                             <span class="n">images</span> <span class="o">=</span>    <span class="p">[</span> <span class="n">sfftifier</span><span class="o">.</span><span class="n">PixA_DIFF</span><span class="p">,</span>
                                         <span class="n">sfftifier</span><span class="o">.</span><span class="n">PixA_Ctarget</span><span class="p">,</span> <span class="n">sfftifier</span><span class="o">.</span><span class="n">PSF_Ctarget</span> <span class="p">]</span>
@@ -1573,6 +1915,24 @@
                                 <span class="bp">self</span><span class="o">.</span><span class="n">failures</span><span class="p">[</span><span class="s1">'apply_decorrelation'</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">fail_info</span><span class="p">)</span>
                         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">mem_trace</span><span class="p">:</span>
                             <span class="n">SNLogger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span> <span class="sa">f</span><span class="s2">"Memory after apply_decorrelation: </span><span class="si">{</span><span class="n">rss_report</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span> <span class="p">)</span>
+
+                    <span class="k">if</span> <span class="p">(</span> <span class="s1">'apply_decorrelation'</span> <span class="ow">in</span> <span class="n">steps</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">i_failed_gpu</span>
+                         <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.psf.phase_correct'</span> <span class="p">)</span> <span class="p">):</span>
+                        <span class="c1"># Decorrelated photometry PSF at the object's sub-pixel position.</span>
+                        <span class="n">SNLogger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span> <span class="s2">"...make_phase_psf"</span> <span class="p">)</span>
+                        <span class="k">with</span> <span class="n">nvtx</span><span class="o">.</span><span class="n">annotate</span><span class="p">(</span> <span class="s2">"make_phase_psf"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="mh">0xccccff</span> <span class="p">):</span>
+                            <span class="k">try</span><span class="p">:</span>
+                                <span class="n">pair_names_str</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">sci_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
+                                <span class="n">phase_psf</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">x0</span><span class="p">,</span> <span class="n">y0</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">make_phase_psf</span><span class="p">(</span> <span class="n">sfftifier</span><span class="p">,</span> <span class="n">sci_image</span> <span class="p">)</span>
+                                <span class="n">phase_psf_path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dia_out_dir</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"decorr_psf_phase_</span><span class="si">{</span><span class="n">pair_names_str</span><span class="si">}</span><span class="s2">"</span>
+                                <span class="bp">self</span><span class="o">.</span><span class="n">write_fits_file</span><span class="p">(</span> <span class="n">phase_psf</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">phase_psf_path</span> <span class="p">)</span>
+                                <span class="n">sci_image</span><span class="o">.</span><span class="n">decorr_psf_phase_path</span><span class="p">[</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span> <span class="p">]</span> <span class="o">=</span> <span class="n">phase_psf_path</span>
+                                <span class="n">sci_image</span><span class="o">.</span><span class="n">phase_xy</span><span class="p">[</span> <span class="n">templ_image</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">name</span> <span class="p">]</span> <span class="o">=</span> <span class="p">(</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">x0</span><span class="p">,</span> <span class="n">y0</span> <span class="p">)</span>
+                            <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+                                <span class="n">i_failed_gpu</span> <span class="o">=</span> <span class="kc">True</span>
+                                <span class="n">SNLogger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span> <span class="sa">f</span><span class="s1">'Failure in make_phase_psf! Reason: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s1">'</span> <span class="p">)</span>
+                                <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">catchfailures</span><span class="p">:</span>
+                                    <span class="bp">self</span><span class="o">.</span><span class="n">failures</span><span class="p">[</span><span class="s1">'make_phase_psf'</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">fail_info</span><span class="p">)</span>
 
                     <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">keep_intermediate</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">i_failed_gpu</span><span class="p">:</span>
                         <span class="c1"># Each key is the file prefix addition.</span>

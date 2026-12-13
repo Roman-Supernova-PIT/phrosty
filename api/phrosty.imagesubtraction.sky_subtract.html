@@ -5,18 +5,18 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>sky_subtract &#8212; phrosty 0.1.dev1+g1ce1cddfa documentation</title>
+    <title>sky_subtract &#8212; phrosty 0.1.dev1+gc288bbc8b documentation</title>
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=5ecbeea2" />
     <link rel="stylesheet" type="text/css" href="../_static/basic.css?v=5a6b8c39" />
     <link rel="stylesheet" type="text/css" href="../_static/alabaster.css?v=f3bc516d" />
     <link rel="stylesheet" type="text/css" href="../_static/graphviz.css?v=4ae1632d" />
-    <script src="../_static/documentation_options.js?v=cc780e71"></script>
+    <script src="../_static/documentation_options.js?v=da01e633"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
     <link rel="next" title="stampmaker" href="phrosty.imagesubtraction.stampmaker.html" />
-    <link rel="prev" title="phrosty API" href="../api.html" />
+    <link rel="prev" title="dq_flagged" href="phrosty.imagesubtraction.dq_flagged.html" />
    
   <link rel="stylesheet" href="../_static/custom.css" type="text/css" />
   
@@ -59,7 +59,7 @@
 <ul>
   <li><a href="../index.html">Documentation overview</a><ul>
   <li><a href="../api.html">phrosty API</a><ul>
-      <li>Previous: <a href="../api.html" title="previous chapter">phrosty API</a></li>
+      <li>Previous: <a href="phrosty.imagesubtraction.dq_flagged.html" title="previous chapter">dq_flagged</a></li>
       <li>Next: <a href="phrosty.imagesubtraction.stampmaker.html" title="next chapter">stampmaker</a></li>
   </ul></li>
   </ul></li>
@@ -85,7 +85,7 @@
     <ul>
         <li>
           &larr;
-          <a href="../api.html" title="Previous document">phrosty API</a>
+          <a href="phrosty.imagesubtraction.dq_flagged.html" title="Previous document">dq_flagged</a>
         </li>
         <li>
           <a href="phrosty.imagesubtraction.stampmaker.html" title="Next document">stampmaker</a>
@@ -102,14 +102,25 @@
 <h1>sky_subtract<a class="headerlink" href="#sky-subtract" title="Link to this heading">¶</a></h1>
 <dl class="py function">
 <dt class="sig sig-object py" id="phrosty.imagesubtraction.sky_subtract">
-<span class="sig-prename descclassname"><span class="pre">phrosty.imagesubtraction.</span></span><span class="sig-name descname"><span class="pre">sky_subtract</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">img</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">temp_dir</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nonlinear_threshold</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">footprint_radius</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mask_radius</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/phrosty/imagesubtraction.html#sky_subtract"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#phrosty.imagesubtraction.sky_subtract" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">phrosty.imagesubtraction.</span></span><span class="sig-name descname"><span class="pre">sky_subtract</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">img</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ignore_flags</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">temp_dir</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nonlinear_threshold</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">footprint_radius</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mask_radius</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mask_dq_cores</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mask_dq_cores_nsig</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">20.0</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/phrosty/imagesubtraction.html#sky_subtract"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#phrosty.imagesubtraction.sky_subtract" title="Link to this definition">¶</a></dt>
 <dd><p>Subtracts background using photutils.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>img</strong> (<em>snappl.image.Image</em>) – Original image.</p></li>
+<li><p><strong>ignore_flags</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><em>list</em></a><em> of </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Names of the DQ flags that don’t make a pixel bad; see
+bad_flags().  Bad pixels are filled before sky subtraction.</p></li>
 <li><p><strong>temp_dir</strong> (<em>Path</em><em>, </em><em>default None</em>) – Already-existing directory where we can write a temporary file.
 Defaults to photometry.snappl.temp_dir from the config.</p></li>
+<li><p><strong>nonlinear_threshold</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>, </em><em>default 1000</em>) – Pixels brighter than this are treated as non-linear and removed
+from the kernel-fit mask.</p></li>
+<li><p><strong>footprint_radius</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a><em>, </em><em>default 10</em>) – Radius of the footprint used to grow the detection mask.</p></li>
+<li><p><strong>mask_radius</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a><em>, </em><em>default 5</em>) – Radius by which the non-linear pixels are grown before they are
+removed from the kernel-fit mask.</p></li>
+<li><p><strong>mask_dq_cores</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a><em>, </em><em>default False</em>) – If True, also remove the DQ-flagged (interpolated) pixels of
+bright sources from the kernel-fit mask.</p></li>
+<li><p><strong>mask_dq_cores_nsig</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>, </em><em>default 20.0</em>) – With mask_dq_cores, a DQ-flagged pixel counts as part of a bright
+source if it is brighter than this many times the sky RMS.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -142,7 +153,7 @@ FITS image.</p>
     <ul>
         <li>
           &larr;
-          <a href="../api.html" title="Previous document">phrosty API</a>
+          <a href="phrosty.imagesubtraction.dq_flagged.html" title="Previous document">dq_flagged</a>
         </li>
         <li>
           <a href="phrosty.imagesubtraction.stampmaker.html" title="Next document">stampmaker</a>

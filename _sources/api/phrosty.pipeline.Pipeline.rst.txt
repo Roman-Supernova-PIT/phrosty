@@ -18,12 +18,15 @@ Pipeline
       ~Pipeline.extract_args_for_stampmaker
       ~Pipeline.get_psfs
       ~Pipeline.make_lightcurve
+      ~Pipeline.make_phase_psf
       ~Pipeline.make_phot_info_dict
       ~Pipeline.phot_at_coords
       ~Pipeline.record_pair_stamp_failure
       ~Pipeline.record_solo_stamp_failure
       ~Pipeline.save_stamp_paths
       ~Pipeline.sky_sub_all_images
+      ~Pipeline.star_zeropoints
+      ~Pipeline.subtraction_health
       ~Pipeline.write_fits_file
 
    .. rubric:: Methods Documentation
@@ -36,10 +39,13 @@ Pipeline
    .. automethod:: extract_args_for_stampmaker
    .. automethod:: get_psfs
    .. automethod:: make_lightcurve
+   .. automethod:: make_phase_psf
    .. automethod:: make_phot_info_dict
    .. automethod:: phot_at_coords
    .. automethod:: record_pair_stamp_failure
    .. automethod:: record_solo_stamp_failure
    .. automethod:: save_stamp_paths
    .. automethod:: sky_sub_all_images
+   .. automethod:: star_zeropoints
+   .. automethod:: subtraction_health
    .. automethod:: write_fits_file

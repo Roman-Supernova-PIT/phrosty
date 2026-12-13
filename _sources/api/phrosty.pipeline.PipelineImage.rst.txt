@@ -11,7 +11,9 @@ PipelineImage
    .. autosummary::
 
       ~PipelineImage.free
+      ~PipelineImage.get_phase_stamp
       ~PipelineImage.get_psf
+      ~PipelineImage.get_psf_object
       ~PipelineImage.keep_psf_data
       ~PipelineImage.run_sky_subtract
       ~PipelineImage.save_sky_subtract_info
@@ -19,7 +21,9 @@ PipelineImage
    .. rubric:: Methods Documentation
 
    .. automethod:: free
+   .. automethod:: get_phase_stamp
    .. automethod:: get_psf
+   .. automethod:: get_psf_object
    .. automethod:: keep_psf_data
    .. automethod:: run_sky_subtract
    .. automethod:: save_sky_subtract_info

@@ -1,0 +1,6 @@
+dq_flagged
+==========
+
+.. currentmodule:: phrosty.imagesubtraction
+
+.. autofunction:: dq_flagged

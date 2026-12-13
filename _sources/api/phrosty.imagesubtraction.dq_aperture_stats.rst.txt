@@ -1,0 +1,6 @@
+dq_aperture_stats
+=================
+
+.. currentmodule:: phrosty.imagesubtraction
+
+.. autofunction:: dq_aperture_stats

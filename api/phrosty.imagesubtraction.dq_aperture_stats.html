@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>dq_aperture_stats &#8212; phrosty 0.1.dev1+gc288bbc8b documentation</title>
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=5ecbeea2" />
+    <link rel="stylesheet" type="text/css" href="../_static/basic.css?v=5a6b8c39" />
+    <link rel="stylesheet" type="text/css" href="../_static/alabaster.css?v=f3bc516d" />
+    <link rel="stylesheet" type="text/css" href="../_static/graphviz.css?v=4ae1632d" />
+    <script src="../_static/documentation_options.js?v=da01e633"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="dq_flagged" href="phrosty.imagesubtraction.dq_flagged.html" />
+    <link rel="prev" title="bad_flags" href="phrosty.imagesubtraction.bad_flags.html" />
+   
+  <link rel="stylesheet" href="../_static/custom.css" type="text/css" />
+  
+
+  
+  
+
+  </head><body>
+  <div class="document">
+    
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper">
+<p class="logo">
+  <a href="../index.html">
+    <img class="logo" src="../_static/logo_black_filled.png" alt="Logo" />
+    
+  </a>
+</p>
+
+
+
+<p class="blurb">Software developed by the Roman SNPIT</p>
+
+
+
+
+
+
+<h3>Navigation</h3>
+<p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../usage.html">Usage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changes.html">Change Log</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../api.html">phrosty API</a></li>
+</ul>
+
+<div class="relations">
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="../index.html">Documentation overview</a><ul>
+  <li><a href="../api.html">phrosty API</a><ul>
+      <li>Previous: <a href="phrosty.imagesubtraction.bad_flags.html" title="previous chapter">bad_flags</a></li>
+      <li>Next: <a href="phrosty.imagesubtraction.dq_flagged.html" title="next chapter">dq_flagged</a></li>
+  </ul></li>
+  </ul></li>
+</ul>
+</div>
+<search id="searchbox" style="display: none" role="search">
+  <h3 id="searchlabel">Quick search</h3>
+    <div class="searchformwrapper">
+    <form class="search" action="../search.html" method="get">
+      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"/>
+      <input type="submit" value="Go" />
+    </form>
+    </div>
+</search>
+<script>document.getElementById('searchbox').style.display = "block"</script>
+        </div>
+      </div>
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+              <div class="related top">
+                &nbsp;
+  <nav id="rellinks">
+    <ul>
+        <li>
+          &larr;
+          <a href="phrosty.imagesubtraction.bad_flags.html" title="Previous document">bad_flags</a>
+        </li>
+        <li>
+          <a href="phrosty.imagesubtraction.dq_flagged.html" title="Next document">dq_flagged</a>
+          &rarr;
+        </li>
+    </ul>
+  </nav>
+              </div>
+          
+
+          <div class="body" role="main">
+            
+  <section id="dq-aperture-stats">
+<h1>dq_aperture_stats<a class="headerlink" href="#dq-aperture-stats" title="Link to this heading">¶</a></h1>
+<dl class="py function">
+<dt class="sig sig-object py" id="phrosty.imagesubtraction.dq_aperture_stats">
+<span class="sig-prename descclassname"><span class="pre">phrosty.imagesubtraction.</span></span><span class="sig-name descname"><span class="pre">dq_aperture_stats</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">noise</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">flags</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">x</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">y</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">flag_radius</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ignore_flags</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/phrosty/imagesubtraction.html#dq_aperture_stats"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#phrosty.imagesubtraction.dq_aperture_stats" title="Link to this definition">¶</a></dt>
+<dd><p>Summarize the DQ flags and unusable pixels around a position on one image.</p>
+<p>The summaries are the same as sidecar’s per-source flag columns:
+they are made over the pixels of the image whose centers are within
+flag_radius of ( x, y ).  Near the edge of the image, only the part
+of that circle on the image counts.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>data</strong> (<em>np.array</em>) – The image data, before bad pixels are filled.</p></li>
+<li><p><strong>noise</strong> (<em>np.array</em><em> or </em><em>None</em>) – The image noise.  If None, only the data are checked for
+unusable pixels.</p></li>
+<li><p><strong>flags</strong> (<em>np.array</em><em> of </em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>) – The DQ flags array of the image.</p></li>
+<li><p><strong>x</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – 0-based pixel position of the object on the image.  Pixel i
+covers i - 0.5 to i + 0.5, so the image covers -0.5 to
+nx - 0.5 (and -0.5 to ny - 0.5).</p></li>
+<li><p><strong>y</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – 0-based pixel position of the object on the image.  Pixel i
+covers i - 0.5 to i + 0.5, so the image covers -0.5 to
+nx - 0.5 (and -0.5 to ny - 0.5).</p></li>
+<li><p><strong>flag_radius</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Radius, in pixels, of the circle the summaries are made over.</p></li>
+<li><p><strong>ignore_flags</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><em>list</em></a><em> of </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Names of the DQ flags that don’t make a pixel bad; see bad_flags().</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><p><strong>stats</strong> – Keys DQ_STATS_KEYS.  The values are ints:
+* ‘flags_center’: the flags of the pixel holding ( x, y ),</p>
+<blockquote>
+<div><p>pixel floor( x + 0.5 ), floor( y + 0.5 ), as in get_psf()</p>
+</div></blockquote>
+<ul class="simple">
+<li><p>’flags_or’: the bitwise OR of the flags in the circle</p></li>
+<li><p>’flags_npix_any’: the number of pixels with any flag set</p></li>
+<li><p>’flags_npix_bad’: the number of pixels that bad_flags() calls bad</p></li>
+<li><p>’flags_npix’: every pixel whose center is within flag_radius of
+(x, y) and that lies on the image. Flagged or not, all are counted.</p></li>
+<li><p>’npix_nonfinite’: the number of pixels whose data are not
+finite or whose noise (if given) is not finite and positive</p></li>
+</ul>
+<p>All are 0 if ( x, y ) is not on the image or is not finite.</p>
+</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)">dict</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+</section>
+
+
+          </div>
+              <div class="related bottom">
+                &nbsp;
+  <nav id="rellinks">
+    <ul>
+        <li>
+          &larr;
+          <a href="phrosty.imagesubtraction.bad_flags.html" title="Previous document">bad_flags</a>
+        </li>
+        <li>
+          <a href="phrosty.imagesubtraction.dq_flagged.html" title="Next document">dq_flagged</a>
+          &rarr;
+        </li>
+    </ul>
+  </nav>
+              </div>
+          
+        </div>
+      </div>
+    <div class="clearer"></div>
+  </div>
+    <div class="footer">
+      &#169;2026, Roman Supernova PIT.
+      
+      |
+      Powered by <a href="https://www.sphinx-doc.org/">Sphinx 9.1.1</a>
+      &amp; <a href="https://alabaster.readthedocs.io">Alabaster 1.0.0</a>
+      
+      |
+      <a href="../_sources/api/phrosty.imagesubtraction.dq_aperture_stats.rst.txt"
+          rel="nofollow">Page source</a>
+    </div>
+
+    
+
+    
+  </body>
+</html>
