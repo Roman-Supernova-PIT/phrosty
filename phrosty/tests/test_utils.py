@@ -1,5 +1,7 @@
+import pathlib
 import pytest
-from phrosty.utils import band_aliases, map_band
+from phrosty.utils import band_aliases, managed_pool, map_band
+from snappl.config import Config
 
 
 def test_map_band():
@@ -252,3 +254,33 @@ def test_band_aliases():
 
 #     for band, t in expected.items():
 #         assert phrosty.utils.get_exptime( band ) == pytest.approx( t, abs=0.001 )
+
+
+def _worker_nwrite( _ ):
+    """Run in a pool worker: the worker's photometry.phrosty.nwrite setting."""
+    return Config.get().value( 'photometry.phrosty.nwrite' )
+
+
+@pytest.mark.parametrize( 'snpit_config_set', [ False, True ] )
+def test_managed_pool_workers_get_parent_config( config, monkeypatch, snpit_config_set ):
+    """Pool workers see the parent's config, including a change made after the config file was read.
+
+    Without SNPIT_CONFIG, a spawned worker would have no config at all; with it, the worker would
+    read the config file again and miss the change (#252).
+    """
+    if snpit_config_set:
+        monkeypatch.setenv( 'SNPIT_CONFIG', str( pathlib.Path( __file__ ).parent / 'phrosty_test_config.yaml' ) )
+    else:
+        monkeypatch.delenv( 'SNPIT_CONFIG', raising=False )
+    orig_nwrite = config.value( 'photometry.phrosty.nwrite' )
+    changed_nwrite = orig_nwrite + 6
+    config._static = False
+    try:
+        config.set_value( 'photometry.phrosty.nwrite', changed_nwrite )
+        with managed_pool( 2 ) as pool:
+            worker_values = pool.map( _worker_nwrite, range( 2 ) )
+    finally:
+        config.set_value( 'photometry.phrosty.nwrite', orig_nwrite )
+        config._static = True
+
+    assert worker_values == [ changed_nwrite, changed_nwrite ]
