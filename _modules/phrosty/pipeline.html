@@ -4,12 +4,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>phrosty.pipeline &#8212; phrosty 0.1.dev1+g65cb5de1b documentation</title>
+    <title>phrosty.pipeline &#8212; phrosty 0.1.dev1+g26111322f documentation</title>
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=5ecbeea2" />
     <link rel="stylesheet" type="text/css" href="../../_static/basic.css?v=5a6b8c39" />
     <link rel="stylesheet" type="text/css" href="../../_static/alabaster.css?v=f3bc516d" />
     <link rel="stylesheet" type="text/css" href="../../_static/graphviz.css?v=4ae1632d" />
-    <script src="../../_static/documentation_options.js?v=2d443d86"></script>
+    <script src="../../_static/documentation_options.js?v=4d6846a8"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <link rel="index" title="Index" href="../../genindex.html" />
@@ -453,7 +453,7 @@
                   <span class="n">dbsave</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
                   <span class="n">dbclient</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
                   <span class="n">backend</span><span class="o">=</span><span class="s1">'cupy'</span><span class="p">,</span>
-                  <span class="n">catchfailures</span><span class="o">=</span><span class="kc">False</span> <span class="p">):</span>
+                  <span class="n">catchfailures</span><span class="o">=</span><span class="kc">None</span> <span class="p">):</span>
 
 <span class="w">        </span><span class="sd">"""Create the a pipeline object.</span>
 
@@ -509,10 +509,11 @@
 <span class="sd">             Backend for SFFT subtraction (numpy or cupy).</span>
 <span class="sd">             Acceptable inputs are: "numpy", "np", "cupy", or "cp".</span>
 
-<span class="sd">           catchfailures: bool, default False</span>
+<span class="sd">           catchfailures: bool or None, default None</span>
 <span class="sd">             Toggle collection of information for images that fail. If true, pipeline</span>
 <span class="sd">             will not crash if one image fails. If false, pipeline crashes if one image</span>
-<span class="sd">             in a given set fails (useful for debugging and tests).</span>
+<span class="sd">             in a given set fails (useful for debugging and tests).  None means use</span>
+<span class="sd">             the photometry.phrosty.catchfailures setting.</span>
 
 <span class="sd">        """</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">config</span> <span class="o">=</span> <span class="n">Config</span><span class="o">.</span><span class="n">get</span><span class="p">()</span>
@@ -545,6 +546,8 @@
         <span class="c1"># All of our failures.  (Set up before the CSV files are read, because</span>
         <span class="c1">#   images that cannot be loaded are recorded in 'get_image'.)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">catchfailures</span> <span class="o">=</span> <span class="n">catchfailures</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">catchfailures</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">catchfailures</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.catchfailures'</span> <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">failures</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'get_image'</span><span class="p">:</span> <span class="p">[],</span>
                          <span class="s1">'skysub'</span><span class="p">:</span> <span class="p">[],</span>
                          <span class="s1">'star_zeropoints'</span><span class="p">:</span> <span class="p">[],</span>
@@ -2195,10 +2198,6 @@
     <span class="n">parser</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span> <span class="s1">'--backend'</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="nb">str</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s1">'numpy'</span><span class="p">,</span>
                          <span class="n">help</span><span class="o">=</span><span class="s2">"Choose numpy or cupy backend. Options are: </span><span class="se">\</span>
 <span class="s2">                               numpy, np, cupy, or cp."</span><span class="p">)</span>
-    <span class="n">parser</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span> <span class="s1">'--catchfailures'</span><span class="p">,</span> <span class="n">action</span><span class="o">=</span><span class="s1">'store_true'</span><span class="p">,</span>
-                         <span class="n">help</span><span class="o">=</span><span class="s2">"Toggle failure collection. If true, pipeline does not </span><span class="se">\</span>
-<span class="s2">                               cancel if one image fails. If false, pipeline crashes if </span><span class="se">\</span>
-<span class="s2">                               one image fails (useful for debugging)."</span> <span class="p">)</span>
 
     <span class="c1"># Object collections</span>
     <span class="n">parser</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span> <span class="s1">'-oc'</span><span class="p">,</span> <span class="s1">'--object-collection'</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s1">'manual'</span><span class="p">,</span>
@@ -2402,8 +2401,7 @@
                          <span class="n">ltcv_prov_tag</span><span class="o">=</span><span class="n">args</span><span class="o">.</span><span class="n">ltcv_provenance_tag</span><span class="p">,</span>
                          <span class="n">dbsave</span><span class="o">=</span><span class="n">args</span><span class="o">.</span><span class="n">dbsave</span><span class="p">,</span>
                          <span class="n">dbclient</span><span class="o">=</span><span class="n">dbclient</span><span class="p">,</span>
-                         <span class="n">backend</span><span class="o">=</span><span class="n">args</span><span class="o">.</span><span class="n">backend</span><span class="p">,</span>
-                         <span class="n">catchfailures</span><span class="o">=</span><span class="n">args</span><span class="o">.</span><span class="n">catchfailures</span> <span class="p">)</span>
+                         <span class="n">backend</span><span class="o">=</span><span class="n">args</span><span class="o">.</span><span class="n">backend</span> <span class="p">)</span>
 
     <span class="n">pipeline</span><span class="p">(</span> <span class="n">args</span><span class="o">.</span><span class="n">through_step</span> <span class="p">)</span>
 
