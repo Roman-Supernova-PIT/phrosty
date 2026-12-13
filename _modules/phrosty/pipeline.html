@@ -4,12 +4,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>phrosty.pipeline &#8212; phrosty 0.1.dev1+g26111322f documentation</title>
+    <title>phrosty.pipeline &#8212; phrosty 0.1.dev1+g5d8c7cbaa documentation</title>
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=5ecbeea2" />
     <link rel="stylesheet" type="text/css" href="../../_static/basic.css?v=5a6b8c39" />
     <link rel="stylesheet" type="text/css" href="../../_static/alabaster.css?v=f3bc516d" />
     <link rel="stylesheet" type="text/css" href="../../_static/graphviz.css?v=4ae1632d" />
-    <script src="../../_static/documentation_options.js?v=4d6846a8"></script>
+    <script src="../../_static/documentation_options.js?v=e7a66660"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <link rel="index" title="Index" href="../../genindex.html" />
@@ -111,9 +111,10 @@
 <span class="c1"># Imports INTERNAL</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">phrosty</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">phrosty.diagnostics</span><span class="w"> </span><span class="kn">import</span> <span class="n">subtraction_health</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">phrosty.imagesubtraction</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span> <span class="n">DQ_STATS_KEYS</span><span class="p">,</span> <span class="n">dq_aperture_stats</span><span class="p">,</span> <span class="n">dq_flagged</span><span class="p">,</span> <span class="n">interpolate_over_bad_pixels</span><span class="p">,</span>
-                                        <span class="n">sky_subtract</span><span class="p">,</span> <span class="n">stampmaker</span> <span class="p">)</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">phrosty.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">ImageLookupError</span><span class="p">,</span> <span class="n">band_aliases</span><span class="p">,</span> <span class="n">map_band</span><span class="p">,</span> <span class="n">managed_pool</span><span class="p">,</span> <span class="n">rss_report</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">phrosty.imagesubtraction</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span> <span class="n">DQ_STATS_KEYS</span><span class="p">,</span> <span class="n">FOOTPRINT_RADIUS_DEFAULT</span><span class="p">,</span> <span class="n">NONLINEAR_THRESHOLD_DEFAULT</span><span class="p">,</span>
+                                        <span class="n">dq_aperture_stats</span><span class="p">,</span> <span class="n">dq_flagged</span><span class="p">,</span> <span class="n">interpolate_over_bad_pixels</span><span class="p">,</span> <span class="n">sky_subtract</span><span class="p">,</span>
+                                        <span class="n">stampmaker</span> <span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">phrosty.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">ImageLookupError</span><span class="p">,</span> <span class="n">band_aliases</span><span class="p">,</span> <span class="n">config_value_or_default</span><span class="p">,</span> <span class="n">map_band</span><span class="p">,</span> <span class="n">managed_pool</span><span class="p">,</span> <span class="n">rss_report</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">phrosty.zeropoints</span><span class="w"> </span><span class="kn">import</span> <span class="n">NJY_ZEROPOINT</span><span class="p">,</span> <span class="n">star_zeropoints</span><span class="p">,</span> <span class="n">to_njy</span><span class="p">,</span> <span class="n">zeropoint_stars</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">sfft.SpaceSFFTFlow</span><span class="w"> </span><span class="kn">import</span> <span class="n">SpaceSFFT_Flow</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">snappl.dbclient</span><span class="w"> </span><span class="kn">import</span> <span class="n">SNPITDBClient</span>
@@ -194,6 +195,8 @@
 
         <span class="bp">self</span><span class="o">.</span><span class="n">config</span> <span class="o">=</span> <span class="n">Config</span><span class="o">.</span><span class="n">get</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">temp_dir</span> <span class="o">=</span> <span class="n">pipeline</span><span class="o">.</span><span class="n">temp_dir</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">nonlinear_threshold</span> <span class="o">=</span> <span class="n">pipeline</span><span class="o">.</span><span class="n">nonlinear_threshold</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">footprint_radius</span> <span class="o">=</span> <span class="n">pipeline</span><span class="o">.</span><span class="n">footprint_radius</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">keep_intermediate</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.keep_intermediate'</span> <span class="p">)</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">keep_intermediate</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">save_dir</span> <span class="o">=</span> <span class="n">pipeline</span><span class="o">.</span><span class="n">intermediate_dir</span>
@@ -280,8 +283,8 @@
             <span class="n">ignore_flags</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.dq.ignore_flags'</span> <span class="p">)</span>
             <span class="n">sfft_cfg</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">value</span><span class="p">(</span> <span class="s1">'photometry.phrosty.sfft'</span> <span class="p">)</span>
             <span class="n">skysub</span> <span class="o">=</span> <span class="n">sky_subtract</span><span class="p">(</span> <span class="bp">self</span><span class="o">.</span><span class="n">image</span><span class="p">,</span> <span class="n">ignore_flags</span><span class="p">,</span> <span class="n">temp_dir</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">temp_dir</span><span class="p">,</span>
-                                   <span class="n">nonlinear_threshold</span><span class="o">=</span><span class="n">sfft_cfg</span><span class="p">[</span><span class="s1">'nonlinear_threshold'</span><span class="p">],</span>
-                                   <span class="n">footprint_radius</span><span class="o">=</span><span class="n">sfft_cfg</span><span class="p">[</span><span class="s1">'footprint_radius'</span><span class="p">],</span>
+                                   <span class="n">nonlinear_threshold</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">nonlinear_threshold</span><span class="p">,</span>
+                                   <span class="n">footprint_radius</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">footprint_radius</span><span class="p">,</span>
                                    <span class="n">mask_radius</span><span class="o">=</span><span class="n">sfft_cfg</span><span class="p">[</span><span class="s1">'satmask_radius'</span><span class="p">],</span>
                                    <span class="n">mask_dq_cores</span><span class="o">=</span><span class="n">sfft_cfg</span><span class="p">[</span><span class="s1">'mask_dq_cores'</span><span class="p">],</span>
                                    <span class="n">mask_dq_cores_nsig</span><span class="o">=</span><span class="n">sfft_cfg</span><span class="p">[</span><span class="s1">'mask_dq_cores_nsig'</span><span class="p">]</span> <span class="p">)</span>
@@ -570,6 +573,14 @@
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span> <span class="s2">"Pass exactly one of template_images or template_csv"</span> <span class="p">)</span>
         <span class="k">if</span> <span class="n">template_csv</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">template_images</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_read_csv</span><span class="p">(</span> <span class="n">template_csv</span> <span class="p">)</span>
+
+        <span class="c1"># Configs written before these two became settings don't have them; fall back to the old values</span>
+        <span class="c1">#   rather than failing every image's sky subtraction (#256).  Read here, before the PipelineImages</span>
+        <span class="c1">#   copy them, so the warning is logged once per run.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">nonlinear_threshold</span> <span class="o">=</span> <span class="n">config_value_or_default</span><span class="p">(</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="p">,</span> <span class="s1">'photometry.phrosty.sfft.nonlinear_threshold'</span><span class="p">,</span>
+                                                            <span class="n">NONLINEAR_THRESHOLD_DEFAULT</span> <span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">footprint_radius</span> <span class="o">=</span> <span class="n">config_value_or_default</span><span class="p">(</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="p">,</span> <span class="s1">'photometry.phrosty.sfft.footprint_radius'</span><span class="p">,</span>
+                                                         <span class="n">FOOTPRINT_RADIUS_DEFAULT</span> <span class="p">)</span>
 
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">science_images</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">science_images</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">):</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">science_images</span> <span class="o">=</span> <span class="p">[</span> <span class="n">PipelineImage</span><span class="p">(</span> <span class="n">i</span><span class="p">,</span> <span class="bp">self</span> <span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">science_images</span> <span class="p">]</span>
