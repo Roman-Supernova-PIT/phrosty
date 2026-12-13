@@ -339,7 +339,7 @@ class Pipeline:
                   dbsave=False,
                   dbclient=None,
                   backend='cupy',
-                  catchfailures=False ):
+                  catchfailures=None ):
 
         """Create the a pipeline object.
 
@@ -395,10 +395,11 @@ class Pipeline:
              Backend for SFFT subtraction (numpy or cupy).
              Acceptable inputs are: "numpy", "np", "cupy", or "cp".
 
-           catchfailures: bool, default False
+           catchfailures: bool or None, default None
              Toggle collection of information for images that fail. If true, pipeline
              will not crash if one image fails. If false, pipeline crashes if one image
-             in a given set fails (useful for debugging and tests).
+             in a given set fails (useful for debugging and tests).  None means use
+             the photometry.phrosty.catchfailures setting.
 
         """
         self.config = Config.get()
@@ -431,6 +432,8 @@ class Pipeline:
         # All of our failures.  (Set up before the CSV files are read, because
         #   images that cannot be loaded are recorded in 'get_image'.)
         self.catchfailures = catchfailures
+        if self.catchfailures is None:
+            self.catchfailures = self.config.value( 'photometry.phrosty.catchfailures' )
         self.failures = {'get_image': [],
                          'skysub': [],
                          'star_zeropoints': [],
@@ -2026,10 +2029,6 @@ def _build_parser():
     parser.add_argument( '--backend', type=str, default='numpy',
                          help="Choose numpy or cupy backend. Options are: \
                                numpy, np, cupy, or cp.")
-    parser.add_argument( '--catchfailures', action='store_true',
-                         help="Toggle failure collection. If true, pipeline does not \
-                               cancel if one image fails. If false, pipeline crashes if \
-                               one image fails (useful for debugging)." )
 
     # Object collections
     parser.add_argument( '-oc', '--object-collection', default='manual',
@@ -2233,8 +2232,7 @@ def main():
                          ltcv_prov_tag=args.ltcv_provenance_tag,
                          dbsave=args.dbsave,
                          dbclient=dbclient,
-                         backend=args.backend,
-                         catchfailures=args.catchfailures )
+                         backend=args.backend )
 
     pipeline( args.through_step )
 
