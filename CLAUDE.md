@@ -41,10 +41,19 @@ phrosty does difference-image photometry on Roman Space Telescope images: sky su
    user before acting on it. For each question, say which option you recommend and why. Ask several questions at once as
    a numbered list, with the recommended answer first in each, so that the user can answer by number. Don't make the
    choice yourself and report it afterwards.
+   - **Keep the human in the loop:** Surface assumptions, trade-offs, and plan changes clearly before making broad edits
+     or architectural shifts.
 6. **Say when results change.** If a change alters fluxes, magnitudes or any output under the default settings, say so
    plainly to the user, in the changelog entry and in the PR description.
 7. **Report honestly.** Say exactly what you ran and what you could not run (for example the GPU path or a real-data
    run). Do not call something done until the checks below have passed, and show their results.
+8. **Destructive commands and scratch work.**
+   - **Require authorization for destructive commands:** Never run destructive or irreversible actions (such as deleting
+     files or directories, dropping tables or branches, resetting git state, or overwriting tracked files) without
+     explicit human authorization.
+   - **Allow free use of a scratch workspace:** You may freely create and write files inside a non-git-tracked scratch
+     folder (for example, `scratch/` or `.scratch/`) for temporary experiments, intermediate outputs, and tests. Do not
+     commit scratch artifacts.
 
 ---
 
@@ -70,6 +79,20 @@ Then re-read your own diff as a reviewer who joined last week. Simplify anything
 - If you write the fragment before the PR exists, rename it once the PR number is known.
 - In the PR description, use `Closes #N` (or `Fixes`, `Resolves`) for each issue the PR finishes, and say when it
   overlaps or will conflict with another open PR.
+
+---
+
+## Commit messages and PR descriptions
+
+- Keep all Git commit messages and pull request (PR) descriptions as minimal and concise as possible.
+- **Commit messages:** Use a single short line in imperative mood (e.g., `fix token refresh race condition`). Omit body
+  paragraphs, bullet lists, and sign-off trailers.
+- **PR descriptions:** Write a 1–3 sentence summary of what changed and why. Use short bullet points only when grouping
+  distinct changes; avoid multi-section templates, long background explanations, or filler.
+- Never include AI attribution lines, marketing language, or redundant restatements of diffs.
+- Besides the summary, a PR description has the lines the rules above ask for: `Closes #N` for each issue it finishes,
+  whether results change under the default settings (Hard rule 6), and whether it overlaps or will conflict with another
+  open PR.
 
 ---
 
@@ -104,7 +127,8 @@ Match the code around you. In particular:
 - American spelling ("center", not "centre"). Write "Roman Space Telescope", not "space telescope".
 
 **Comments**
-- A comment explains why the code does what it does.
+- **Explain *why* in inline comments:** Write plain-language comments that explain intent, constraints, or
+  invariants—not what the syntax literally does.
 - No labels such as "Fix 1" or "fix 4", and no details from a particular investigation (object names, data runs,
   measured numbers). Put those in the issue or the PR, and refer to the issue number if needed.
 - Don't change unrelated lines, including the comment style around your change (such as the extra indent on the
@@ -123,6 +147,8 @@ Match the code around you. In particular:
   `FFT_BACKEND="Cupy"`.
 
 **Failures**
+- **Catch specific exceptions only:** Never use bare `except:` blocks or catch broad `Exception` instances just to pass
+  silently. Always catch specific exception types and handle or surface errors deliberately.
 - Don't catch broad exceptions just to log a warning and carry on.
 - A pipeline step follows the existing pattern. Each GPU step in `run()` has its own `try`. On a failure it sets
   `i_failed_gpu = True`, logs, and, with `catchfailures`, appends to `self.failures['<step>']`. A new step adds its key to
@@ -131,14 +157,32 @@ Match the code around you. In particular:
 - Say what a failure does to the output (for example, that the pair gets no photometry).
 
 **Structure and names**
-- Avoid `continue`, and `break` where practical. Put the conditions in a small yes/no helper or a comprehension, so the
-  loop handles only what passes.
+- **Prioritize human readability:** Write clear, straightforward code that favors maintainability over cleverness.
+- **Prefer explicit control flow over dense expressions:** Use plain `for` loops and named intermediate variables
+  instead of nested comprehensions, lambdas, or long chained one-liners. Simple single-level comprehensions are
+  acceptable.
+- Avoid `continue`, and `break` where practical. Put the conditions in a small yes/no helper or a single-level
+  comprehension, so the loop handles only what passes.
+- **Avoid regex unless necessary:** Use native string methods (`startswith`, `in`, `strip`, `split`, etc.) or
+  standard-library parsers (`json`, `csv`, `datetime`, `pathlib`, `urllib.parse`) first. Use regular expressions only
+  for genuinely complex pattern matching where string manipulation would be verbose, fragile, or error-prone.
+- **Keep necessary regex modular:** When regex is required, keep expressions simple, well-named, and modular rather than
+  writing monolithic patterns.
+- **Keep typing and abstractions simple:** Prefer plain classes and straightforward inheritance over advanced typing
+  machinery (`Protocol`, `TypeVar`, generics, or code-generating decorators) unless the complexity clearly pays off.
+- **No global variables:** Avoid mutable or shared global state; pass dependencies and state explicitly.
+- **Keep functions and methods narrowly scoped:** Each function or method should perform one clear logical task or
+  operation (for example, parsing one header, building one request, or writing one output).
+- **Separate concerns:** Do not mix I/O, validation, computation, and reporting in a single block. If a function
+  requires deep nesting or multiple distinct sections, break it into smaller, independently testable units.
 - Use descriptive variable names (`bkg_std`, `flux_templ`), not single letters or capitals (`A`, `B`, `sd`).
 - Key dictionaries of images by `image.name` in `Pipeline` where appropriate, as the rest of the code does, not by `id()`.
 - Reuse existing helpers instead of copying them (for example `bad_flags` in `imagesubtraction.py`).
 - Don't import a name that starts with `_` from another module. Make it public and add it to that module's `__all__`.
 
 **Speed**
+- **Protect measurable performance:** Do not trade proven performance for readability. If a fast implementation is less
+  clear, keep the fast version and add a comment explaining why it is written that way.
 - Time new CPU work on a full-size Roman Space Telescope detector (4088 x 4088) with a realistic number of stars, and
   report the added run time per image or per pair.
 - Avoid direct 2-D convolution with a large footprint; an FFT convolution (`scipy.signal.fftconvolve`) gives the same
