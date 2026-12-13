@@ -139,7 +139,8 @@ Match the code around you. In particular:
   `phrosty_config_default.yaml` (with a short comment) and in `phrosty/tests/phrosty_test_config.yaml`.
 - Read config in `Pipeline` and `PipelineImage` with `self.config.value( 'photometry.phrosty....' )`. Don't add a
   `default=` fallback for a new key, because the default config holds the value. Keys that are optional by design (such as
-  `psf.params` and `sfft.sfft_kwargs`) are the exception.
+  `psf.params` and `sfft.sfft_kwargs`) are the exception, as are `sfft.nonlinear_threshold` and `sfft.footprint_radius`,
+  which fall back to their old values with a warning (#256).
 - Algorithm code lives in focused modules as plain functions that take their settings as arguments (for example
   `phrosty/zeropoints.py`, `phrosty/diagnostics.py`, and `sky_subtract` in `phrosty/imagesubtraction.py`). `Pipeline`
   reads the config and passes the values in. Don't grow `pipeline.py` with new algorithms.

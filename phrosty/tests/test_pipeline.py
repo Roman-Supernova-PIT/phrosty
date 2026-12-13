@@ -524,3 +524,50 @@ def test_catchfailures_follows_config( config, ou2024_image_collection, template
     finally:
         config.set_value( 'photometry.phrosty.catchfailures', orig_catchfailures )
         config._static = True
+
+
+class _StopAfterSkySubtract( Exception ):
+    """Raised by the stand-in for sky_subtract, so that the test doesn't run the rest of run_sky_subtract."""
+
+
+def test_missing_sky_subtract_settings_use_defaults( config, monkeypatch, ou2024_image_collection, template_csv,
+                                                     two_science_csv ):
+    """A config without nonlinear_threshold and footprint_radius runs sky subtraction with 1000 and 10.
+
+    Each missing setting is logged once, when the Pipeline is made, not once per image.
+    """
+    defaults = { 'photometry.phrosty.sfft.nonlinear_threshold': 1000, 'photometry.phrosty.sfft.footprint_radius': 10 }
+    orig_values = { key: config.value( key ) for key in defaults }
+
+    warnings = []
+
+    def record_warning( msg, *args, **kwargs ):
+        warnings.append( msg )
+
+    sky_subtract_kwargs = {}
+
+    def fake_sky_subtract( img, ignore_flags, **kwargs ):
+        sky_subtract_kwargs.update( kwargs )
+        raise _StopAfterSkySubtract()
+
+    monkeypatch.setattr( 'snappl.logger.SNLogger.warning', record_warning )
+    monkeypatch.setattr( 'phrosty.pipeline.sky_subtract', fake_sky_subtract )
+    obj = DiaObject.find_objects( collection='manual', name='obj_missing_settings', ra=7.551, dec=-44.807 )[0]
+    config._static = False
+    try:
+        for key in defaults:
+            config.delete_field( key )
+        pip = Pipeline( obj, ou2024_image_collection, 'Y106',
+                        science_csv=two_science_csv, template_csv=template_csv )
+        for img in pip.science_images + pip.template_images:
+            with pytest.raises( _StopAfterSkySubtract ):
+                img.run_sky_subtract( obj.ra, obj.dec, mp=False )
+            assert sky_subtract_kwargs['nonlinear_threshold'] == 1000
+            assert sky_subtract_kwargs['footprint_radius'] == 10
+    finally:
+        for key, value in orig_values.items():
+            config.set_value( key, value )
+        config._static = True
+
+    for key, default in defaults.items():
+        assert warnings.count( f"{key} is not in the config; using the default {default}" ) == 1

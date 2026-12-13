@@ -1,4 +1,4 @@
-__all__ = [ 'ImageLookupError', 'band_aliases', 'map_band', 'managed_pool', 'rss_report' ]
+__all__ = [ 'ImageLookupError', 'band_aliases', 'config_value_or_default', 'map_band', 'managed_pool', 'rss_report' ]
 
 import contextlib
 import gc
@@ -60,6 +60,33 @@ def band_aliases( band_input ):
     # Try the spelling the user actually wrote first
     aliases.sort( key=lambda b: b != band_input )
     return aliases
+
+
+def config_value_or_default( config, key, default ):
+    """Get a config setting, or a default with a warning if the config doesn't have it.
+
+    Parameters
+    ----------
+      config: snappl.config.Config
+        The config to read.
+
+      key: str
+        Full name of the setting, e.g. 'photometry.phrosty.sfft.nonlinear_threshold'.
+
+      default: object
+        The value to use if the setting is missing (or null).
+
+    Returns
+    -------
+      object
+        The setting's value, or default.
+
+    """
+    value = config.value( key, None )
+    if value is None:
+        SNLogger.warning( f"{key} is not in the config; using the default {default}" )
+        return default
+    return value
 
 
 def rss_report():

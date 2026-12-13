@@ -1,4 +1,5 @@
-__all__ = [ 'DQ_STATS_KEYS', 'bad_flags', 'dq_aperture_stats', 'dq_flagged', 'sky_subtract', 'stampmaker' ]
+__all__ = [ 'DQ_STATS_KEYS', 'FOOTPRINT_RADIUS_DEFAULT', 'NONLINEAR_THRESHOLD_DEFAULT', 'bad_flags',
+            'dq_aperture_stats', 'dq_flagged', 'sky_subtract', 'stampmaker' ]
 
 # IMPORTS Standard:
 from astropy.io import fits
@@ -25,6 +26,11 @@ from snappl.logger import SNLogger
 
 # The DQ summaries that dq_aperture_stats() returns.
 DQ_STATS_KEYS = ( 'flags_center', 'flags_or', 'flags_npix_any', 'flags_npix_bad', 'flags_npix', 'npix_nonfinite' )
+
+# The values phrosty used before nonlinear_threshold and footprint_radius were config settings.  The pipeline
+#   falls back to them for a config without those settings (#256).
+NONLINEAR_THRESHOLD_DEFAULT = 1000
+FOOTPRINT_RADIUS_DEFAULT = 10
 
 
 def bad_flags( flags, ignore_flags ):
@@ -202,8 +208,8 @@ def interpolate_over_bad_pixels(data, dataflags, ignore_flags):
 
 
 def sky_subtract( img, ignore_flags, temp_dir=None,
-                  nonlinear_threshold=1000,
-                  footprint_radius=10,
+                  nonlinear_threshold=NONLINEAR_THRESHOLD_DEFAULT,
+                  footprint_radius=FOOTPRINT_RADIUS_DEFAULT,
                   mask_radius=5,
                   mask_dq_cores=False,
                   mask_dq_cores_nsig=20.0,

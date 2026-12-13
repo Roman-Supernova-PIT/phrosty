@@ -23,9 +23,10 @@ import fitsio
 # Imports INTERNAL
 import phrosty
 from phrosty.diagnostics import subtraction_health
-from phrosty.imagesubtraction import ( DQ_STATS_KEYS, dq_aperture_stats, dq_flagged, interpolate_over_bad_pixels,
-                                        sky_subtract, stampmaker )
-from phrosty.utils import ImageLookupError, band_aliases, map_band, managed_pool, rss_report
+from phrosty.imagesubtraction import ( DQ_STATS_KEYS, FOOTPRINT_RADIUS_DEFAULT, NONLINEAR_THRESHOLD_DEFAULT,
+                                        dq_aperture_stats, dq_flagged, interpolate_over_bad_pixels, sky_subtract,
+                                        stampmaker )
+from phrosty.utils import ImageLookupError, band_aliases, config_value_or_default, map_band, managed_pool, rss_report
 from phrosty.zeropoints import NJY_ZEROPOINT, star_zeropoints, to_njy, zeropoint_stars
 from sfft.SpaceSFFTFlow import SpaceSFFT_Flow
 from snappl.dbclient import SNPITDBClient
@@ -104,6 +105,8 @@ class PipelineImage:
 
         self.config = Config.get()
         self.temp_dir = pipeline.temp_dir
+        self.nonlinear_threshold = pipeline.nonlinear_threshold
+        self.footprint_radius = pipeline.footprint_radius
         self.keep_intermediate = self.config.value( 'photometry.phrosty.keep_intermediate' )
         if self.keep_intermediate:
             self.save_dir = pipeline.intermediate_dir
@@ -188,8 +191,8 @@ class PipelineImage:
             ignore_flags = self.config.value( 'photometry.phrosty.dq.ignore_flags' )
             sfft_cfg = self.config.value( 'photometry.phrosty.sfft' )
             skysub = sky_subtract( self.image, ignore_flags, temp_dir=self.temp_dir,
-                                   nonlinear_threshold=sfft_cfg['nonlinear_threshold'],
-                                   footprint_radius=sfft_cfg['footprint_radius'],
+                                   nonlinear_threshold=self.nonlinear_threshold,
+                                   footprint_radius=self.footprint_radius,
                                    mask_radius=sfft_cfg['satmask_radius'],
                                    mask_dq_cores=sfft_cfg['mask_dq_cores'],
                                    mask_dq_cores_nsig=sfft_cfg['mask_dq_cores_nsig'] )
@@ -456,6 +459,14 @@ class Pipeline:
             raise ValueError( "Pass exactly one of template_images or template_csv" )
         if template_csv is not None:
             template_images = self._read_csv( template_csv )
+
+        # Configs written before these two became settings don't have them; fall back to the old values
+        #   rather than failing every image's sky subtraction (#256).  Read here, before the PipelineImages
+        #   copy them, so the warning is logged once per run.
+        self.nonlinear_threshold = config_value_or_default( self.config, 'photometry.phrosty.sfft.nonlinear_threshold',
+                                                            NONLINEAR_THRESHOLD_DEFAULT )
+        self.footprint_radius = config_value_or_default( self.config, 'photometry.phrosty.sfft.footprint_radius',
+                                                         FOOTPRINT_RADIUS_DEFAULT )
 
         if isinstance(science_images, list) or isinstance(science_images, tuple):
             self.science_images = [ PipelineImage( i, self ) for i in science_images ]
