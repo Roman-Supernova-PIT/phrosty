@@ -1,1 +1,1 @@
-The radius of the aperture around the object, used for the ``aperture_flux`` and ``inst_aperture_flux`` light-curve columns and to start the PSF fit, is now the setting ``photometry.phrosty.psf.aperture_radius`` instead of being hard-coded. The default is 3 pixels, as before, so results don't change under the default settings.
+The radius of the aperture used for aperture photometry is now the config setting ``photometry.phrosty.psf.aperture_radius`` instead of being hard-coded. The default is 3 pixels, as before, so results don't change under the default settings.
