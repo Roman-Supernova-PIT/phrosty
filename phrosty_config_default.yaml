@@ -119,3 +119,5 @@ photometry:
       # (science stamp at that phase, cross-convolved with the template PSF, decorrelated) centered on the integer
       # pixel, instead of interpolating the native-sampled decorr_psf to the fractional position.
       phase_correct: true
+      # Radius (px) of the aperture used for aperture photometry.
+      aperture_radius: 3
