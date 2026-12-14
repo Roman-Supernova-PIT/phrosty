@@ -137,7 +137,7 @@ SNPIT_CONFIG=phrosty_config_default.yaml python phrosty/pipeline.py \
 
 Steps 3--6 are part of the SFFT algorithm. The steps that are not GPU-accelerated, including file writing, are run in parallel processes on CPUs. The number of parallel processes is controlled by the user in the configuration file. 
 
-# GPU acceleration and performance
+## GPU acceleration and performance
 \label{sec:gpu}
 \begin{figure}
    \centering
@@ -154,7 +154,7 @@ We note that for the first time each GPU function is used (i.e., for the first i
 
 # Future development
 
-The version of `phrosty` presented in this work is a prototype. It will continue to be developed flexibly as _Roman_ infrastructure is added and evolves. Updated versions of `phrosty` will be announced in subsequent publications or releases. `phrosty` is capable of ingesting both the legacy FITS file format as well as _Roman_'s new ASDF file format [@asdf]. Further, it has been successfully tested on real _Roman_ data. However, all image outputs are FITS. Thus, later versions of `phrosty` will need to be made fully compatible with ASDF files. `phrosty` will also be kept up-to-date with the latest relevant calibration data from _Roman_. This includes, but is not limited to, the PSFs discussed in Section \ref{sec:gpu} as well as data quality flag treatment. These components of the analysis will be crucial in achieving the required $<1\%$ flux precision from PSF photometry.
+`phrosty` will continue to be developed flexibly as _Roman_ infrastructure is added and evolves. Updated versions of `phrosty` will be announced in subsequent publications or releases. `phrosty` is capable of ingesting both the legacy FITS file format as well as _Roman_'s new ASDF file format [@asdf]. Further, it has been successfully tested on real _Roman_ data. However, all image outputs are FITS. Thus, later versions of `phrosty` will need to be made fully compatible with ASDF files. `phrosty` will also be kept up-to-date with the latest relevant calibration data from _Roman_. This includes, but is not limited to, the PSFs discussed in Section \ref{sec:gpu} as well as data quality flag treatment. These components of the analysis will be crucial in achieving the required $<1\%$ flux precision from PSF photometry.
 
 The largest barrier to `phrosty`'s community accessibility is the computational resources it requires. Although it is fast (Figure \ref{fig:codeprofile}), the GPU backend uses nearly 40 GB of GPU memory for a single object because fast fourier transforms (FFTs) are inherently memory-intensive operations due to the large linear system it solves [@sfft]. Similarly, the `numpy` backend uses a minimum of 45 GB CPU memory. Thus, it requires access to expensive computing resources, which are not always available to the entire astronomical community, especially given the skyrocketing cost of hardware in light of the recent AI boom. Although we do not expect `phrosty` to ever require more resources than it demands in its current status, one of our priority goals for future development is to reduce `phrosty`'s memory consumption. 
 
