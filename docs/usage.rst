@@ -517,7 +517,7 @@ Config file settings
 * ``photometry.phrosty.mem_trace`` toggles logging the main process's CPU memory (current and peak RSS) after each pipeline step. Current RSS is only available on Linux; elsewhere only the peak is logged. Memory used by pool worker processes and GPU memory are not included.
 * ``photometry.phrosty.verbose`` toggles verbose stdout.
 * ``photometry.phrosty.keep_intermediate`` toggles keeping certain intermediate files instead of automatically deleting them at the end of the run.
-* ``photometry.phrosty.remove_temp_dir`` toggles removing or keeping the temporary directory at the end of the run.
+* ``photometry.phrosty.remove_temp_dir`` toggles removing or keeping the temporary directory at the end of the run. If ``true``, the run's own subdirectory of ``system.paths.temp_dir`` (sky-subtracted images and detection masks, a few hundred MB per image) is deleted when the run ends or when it fails. Set ``remove_temp_dir`` to ``false`` to keep these files for debugging. The default is ``true``.
 
 ``SFFT`` settings:
 
