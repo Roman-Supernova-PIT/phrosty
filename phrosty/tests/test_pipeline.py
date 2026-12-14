@@ -2,7 +2,9 @@ import numpy as np
 import pathlib
 import pytest
 from matplotlib import pyplot
+from astropy.io import fits
 from astropy.table import Table
+from astropy.wcs import WCS
 
 import astropy.units as u
 
@@ -11,7 +13,7 @@ from phrosty.pipeline import Pipeline
 from snappl.diaobject import DiaObject
 from snappl.imagecollection import ImageCollection
 from snappl.lightcurve import Lightcurve
-from snappl.image import FITSImageStdHeaders
+from snappl.image import CompressedFITSImage, FITSImageStdHeaders
 
 
 # TODO : separate tests for PipelineImage, for all the functions in
@@ -581,3 +583,40 @@ def test_missing_sky_subtract_settings_use_defaults( config, monkeypatch, ou2024
 
     for key, default in defaults.items():
         assert warnings.count( f"{key} is not in the config; using the default {default}" ) == 1
+
+
+def test_original_image_freed_after_stamp( config ):
+    """The stamp of an original image is written, and the image's pixels are freed afterwards.
+
+    Nothing after make_stamps needs the original pixels, and keeping them copies a full image into
+    every make_lightcurve pool task (#93).
+    """
+    ra, dec = 120., -13.
+    obj = DiaObject.find_objects( collection='manual', name='obj_free_after_stamp', ra=ra, dec=dec )[0]
+    imgwcs = WCS( naxis=2 )
+    imgwcs.wcs.ctype = [ 'RA---TAN', 'DEC--TAN' ]
+    imgwcs.wcs.crval = [ ra, dec ]
+    imgwcs.wcs.crpix = [ 100.5, 100.5 ]
+    imgwcs.wcs.cdelt = [ -0.11 / 3600., 0.11 / 3600. ]
+    rng = np.random.default_rng( 93 )
+    imdata = rng.normal( 100., 10., ( 200, 200 ) ).astype( np.float32 )
+
+    scratchdir = pathlib.Path( config.value( 'system.paths.temp_dir' ) )
+    in_path = scratchdir / 'free_after_stamp.fits'
+    stamp_path = None
+    try:
+        fits.writeto( in_path, imdata, header=imgwcs.to_header(), overwrite=True )
+        img = CompressedFITSImage( full_filepath=in_path )
+        pip = Pipeline( obj, None, 'Y106', science_images=[ img ], template_images=[ img ], backend='numpy' )
+        pipeimg = pip.science_images[0]
+
+        stamp_path = pathlib.Path( pip.extract_args_for_stampmaker( img, pip.dia_out_dir, 'stamp_free_after_stamp',
+                                                                    'data', pipeimg ) )
+
+        with fits.open( stamp_path ) as stamp:
+            assert stamp[0].data.shape == ( 100, 100 )
+        assert img._data is None
+    finally:
+        in_path.unlink( missing_ok=True )
+        if stamp_path is not None:
+            stamp_path.unlink( missing_ok=True )
