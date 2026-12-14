@@ -1,6 +1,9 @@
 import pathlib
+import types
 import pytest
-from phrosty.utils import band_aliases, managed_pool, map_band
+from astropy.coordinates import SkyCoord
+import astropy.units as u
+from phrosty.utils import band_aliases, given_position, managed_pool, map_band
 from snappl.config import Config
 
 
@@ -33,6 +36,39 @@ def test_band_aliases():
     expected_out = ['F106', 'Y106']
     for band in expected_out:
         assert sorted(band_aliases(band)) == sorted(expected_out)
+
+
+def test_given_position():
+    # Positions in degrees; separations are checked in arcsec.  A stand-in with just ra and dec is enough,
+    #   because given_position reads nothing else from the DiaObject.
+    arcsec = 1. / 3600.
+
+    # Across RA = 0/360 the two positions are 0.72" apart, not 360 degrees.
+    diaobj = types.SimpleNamespace( ra=0.0001, dec=0. )
+    nominal = SkyCoord( ra=diaobj.ra * u.deg, dec=diaobj.dec * u.deg )
+    offset = given_position( 359.9999, 0., diaobj ).separation( nominal ).arcsec
+    assert offset == pytest.approx( 0.72, abs=1e-6 )
+
+    # 0.8" in both RA and Dec on the equator is 1.13" away, which a 1" box per axis would miss.
+    diaobj = types.SimpleNamespace( ra=10., dec=0. )
+    nominal = SkyCoord( ra=diaobj.ra * u.deg, dec=diaobj.dec * u.deg )
+    offset = given_position( 10. + 0.8 * arcsec, 0.8 * arcsec, diaobj ).separation( nominal ).arcsec
+    assert offset == pytest.approx( 0.8 * 2**0.5, rel=1e-6 )
+
+    # Near the pole a large RA difference is still far away: 1 degree of RA at Dec 89.9 is 6.28".
+    diaobj = types.SimpleNamespace( ra=0., dec=89.9 )
+    nominal = SkyCoord( ra=diaobj.ra * u.deg, dec=diaobj.dec * u.deg )
+    offset = given_position( 1., 89.9, diaobj ).separation( nominal ).arcsec
+    assert offset == pytest.approx( 6.28, abs=0.01 )
+
+    # A missing coordinate is filled from the DiaObject.
+    diaobj = types.SimpleNamespace( ra=200., dec=-30. )
+    given = given_position( None, -30. + 2. * arcsec, diaobj )
+    assert given.ra.deg == pytest.approx( 200. )
+    assert given.dec.deg == pytest.approx( -30. + 2. * arcsec )
+    given = given_position( None, None, diaobj )
+    assert given.ra.deg == pytest.approx( 200. )
+    assert given.dec.deg == pytest.approx( -30. )
 
 # OLD STUFF BELOW:
 # # IMPORTS Standard:

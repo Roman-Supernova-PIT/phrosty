@@ -26,7 +26,8 @@ from phrosty.diagnostics import subtraction_health
 from phrosty.imagesubtraction import ( DQ_STATS_KEYS, FOOTPRINT_RADIUS_DEFAULT, NONLINEAR_THRESHOLD_DEFAULT,
                                         dq_aperture_stats, dq_flagged, interpolate_over_bad_pixels, sky_subtract,
                                         stampmaker )
-from phrosty.utils import ImageLookupError, band_aliases, config_value_or_default, map_band, managed_pool, rss_report
+from phrosty.utils import ( ImageLookupError, band_aliases, config_value_or_default, given_position, map_band,
+                            managed_pool, rss_report )
 from phrosty.zeropoints import NJY_ZEROPOINT, star_zeropoints, to_njy, zeropoint_stars
 from sfft.SpaceSFFTFlow import SpaceSFFT_Flow
 from snappl.dbclient import SNPITDBClient
@@ -47,6 +48,10 @@ _SFFT_ARGS_SET_BY_PHROSTY = frozenset( [ 'hdr_target', 'hdr_object', 'target_sky
                                          'PixA_target', 'PixA_object', 'PixA_targetVar', 'PixA_objectVar',
                                          'PixA_target_DMASK', 'PixA_object_DMASK', 'PSF_target', 'PSF_object',
                                          'KerPolyOrder', 'BACKEND_4SUBTRACT' ] )
+
+# How far --ra/--dec may be from the DiaObject's nominal position before main() warns.
+#  It only controls a log message, so it is not a config setting.
+DIAOBJECT_OFFSET_WARN = 1. * u.arcsec
 
 
 def sfft_kwargs_from_config():
@@ -2199,13 +2204,16 @@ def main():
     if len( diaobjs ) > 1:
         raise ValueError( f"Found multiple DiaObject with id={args.id}, ra={args.ra}, dec={args.dec}." )
     diaobj = diaobjs[0]
+    # A true angular separation, so that RA wraps at 0/360 and shrinks toward the poles (#261).
+    nominal = SkyCoord( ra=diaobj.ra * u.deg, dec=diaobj.dec * u.deg )
+    given = given_position( args.ra, args.dec, diaobj )
+    offset = given.separation( nominal )
+    if offset > DIAOBJECT_OFFSET_WARN:
+        SNLogger.warning( f"Given position (RA, Dec) = ({given.ra.deg}, {given.dec.deg}) is "
+                          f"{offset.arcsec:.2f}\" from DiaObject nominal ({diaobj.ra}, {diaobj.dec})" )
     if args.ra is not None:
-        if np.fabs( args.ra - diaobj.ra ) > 1. / 3600. / np.cos( diaobj.dec * np.pi / 180. ):
-            SNLogger.warning( f"Given RA {args.ra} is far from DiaObject nominal RA {diaobj.ra}" )
         diaobj.ra = args.ra
     if args.dec is not None:
-        if np.fabs( args.dec - diaobj.dec ) > 1. / 3600.:
-            SNLogger.warning( f"Given Dec {args.dec} is far from DiaObject nominal Dec {diaobj.dec}" )
         diaobj.dec = args.dec
 
     mapped_band = map_band(args.band)
