@@ -1,0 +1,1 @@
+``test_pipeline_run`` now checks its PSF-fit fluxes against the OU2024 truth catalog, and the test config's Gaussian PSF is 1.0 px wide instead of 0.43 px, which had made the fit measure ~60% of the true flux. The tests no longer need the simdex server.
