@@ -160,7 +160,7 @@ The largest barrier to `phrosty`'s community accessibility is the computational 
 
 # Research impact statement
 
-`phrosty` is a critical part of the _Roman_ Supernova Project Infrastructure Team (SN PIT) pipeline, which will deliver data products to the astronomical community that enable Type Ia Supernova (SN Ia) cosmological analysis. `phrosty` light curves will be delivered directly to the community for all SNe Ia discovered by the SN PIT, and will also feed into subsequent portions of the SN PIT pipeline for downstream analysis and data product development.
+`phrosty` is a critical part of the _Roman_ Supernova Project Infrastructure Team (SN PIT) pipeline, which will deliver data products to the astronomical community that enable Type Ia Supernova (SN Ia) cosmological analysis. `phrosty` light curves will be delivered directly to the scientific community for all SNe Ia discovered by the SN PIT, and will also feed into subsequent portions of the SN PIT pipeline for downstream analysis and data product development. Once more _Roman_ data are available, a future publication will feature `phrosty` light curves and demonstrate performance on real data. Given that `phrosty` is an early component of the SN PIT pipeline, publications focusing on later portions will use `phrosty` outputs in some capacity. 
 
 # AI usage disclosure
 
