@@ -17,59 +17,59 @@ authors:
   - name: Lauren N. Aldoroty
     orcid: 0000-0003-0183-451X
     corresponding: true
-    affiliation: 1
+    affiliation: "1, 2"
   - name: Lei Hu
     orcid: 0000-0001-7201-1938
-    affiliation: 2
+    affiliation: 3
   - name: Rob A. Knop
     orcid: 0000-0002-3803-1641
-    affiliation: 3
+    affiliation: 4
   - name: Cole Meldorf
     orcid: 0000-0002-6920-1498
-    affiliation: 6
+    affiliation: 5
   - name: Daniel Scolnic
     orcid: 0000-0002-4934-5849
-    affiliation: 1
+    affiliation: 6
   - name: Shu Liu 
-    affiliation: 4
+    affiliation: 7
   - name: W. Michael Wood-Vasey
-    affiliation: 4
+    affiliation: 7
   - name: Marcus Manos
     orcid: 0009-0004-0015-2052
-    affiliation: 5
+    affiliation: 8
   - name: Lucas Erlandson
     orcid: 0000-0003-4544-6148
-    affiliation: 5
+    affiliation: 8
   - name: Rebekah Hounsell
     orcid: 0000-0002-0476-4206
-    affiliation: "7, 8"
+    affiliation: "1, 2"
   - name: Ben Rose
     orcid: 0000-0002-1873-8973
     affiliation: 9
   - name: Masao Sako
     orcid: 0000-0003-2764-7093
-    affiliation: 6
+    affiliation: 5
   - name: Michael Troxel
     orcid: 0000-0002-5622-5212
-    affiliation: 1
+    affiliation: 6
   - name: The Roman Supernova Cosmology Project Infrastructure Team
     
 affiliations:
- - name: Department of Physics, Duke University,  Durham, NC 27708, USA
-   index: 1
- - name: Department of Physics, Carnegie Mellon University, Pittsburgh, PA 15213, USA
-   index: 2
- - name: Lawrence Berkeley National Laboratory, 1 Cyclotron Road, MS 50B-4206, Berkeley, CA 94720, USA
-   index: 3
- - name: University of Pittsburgh
-   index: 4
- - name: NVIDIA, 2788 San Tomas Expressway, Santa Clara, CA 95051
-   index: 5
- - name: Department of Physics and Astronomy, University of Pennsylvania, 209 South 33rd Street, Philadelphia, PA 19104, USA
-   index: 6
  - name: University of Maryland, Baltimore County, Baltimore, MD 21250, USA
-   index: 7
+   index: 1
  - name: NASA Goddard Space Flight Center, Greenbelt, MD 20771, USA
+   index: 2
+ - name: Department of Physics, Carnegie Mellon University, Pittsburgh, PA 15213, USA
+   index: 3
+ - name: Lawrence Berkeley National Laboratory, 1 Cyclotron Road, MS 50B-4206, Berkeley, CA 94720, USA
+   index: 4
+ - name: Department of Physics and Astronomy, University of Pennsylvania, 209 South 33rd Street, Philadelphia, PA 19104, USA
+   index: 5
+ - name: Department of Physics, Duke University,  Durham, NC 27708, USA
+   index: 6
+ - name: University of Pittsburgh
+   index: 7
+ - name: NVIDIA, 2788 San Tomas Expressway, Santa Clara, CA 95051
    index: 8
  - name: Department of Physics and Astronomy, Baylor University, One Bear Place 97316, Waco, TX 76798-7316, USA
    index: 9
