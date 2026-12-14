@@ -1,0 +1,1 @@
+The warning that ``--ra``/``--dec`` are far from the DiaObject now uses the true angular separation (more than 1"), so it no longer fires wrongly across RA = 0/360, checks a circle instead of a box, and still works near the poles. It is one warning instead of separate RA and Dec warnings.

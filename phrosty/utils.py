@@ -1,4 +1,5 @@
-__all__ = [ 'ImageLookupError', 'band_aliases', 'config_value_or_default', 'map_band', 'managed_pool', 'rss_report' ]
+__all__ = [ 'ImageLookupError', 'band_aliases', 'config_value_or_default', 'given_position', 'map_band',
+            'managed_pool', 'rss_report' ]
 
 import contextlib
 import gc
@@ -9,6 +10,8 @@ import resource
 import sys
 import tempfile
 
+from astropy.coordinates import SkyCoord
+import astropy.units as u
 import nvtx
 import yaml
 
@@ -91,6 +94,31 @@ def config_value_or_default( config, key, default ):
         SNLogger.warning( f"{key} is not in the config; using the default {default}" )
         return default
     return value
+
+
+def given_position( ra, dec, diaobj ):
+    """The position given by --ra/--dec, with a missing coordinate taken from the DiaObject.
+
+    Parameters
+    ----------
+      ra: float or None
+        Given RA in degrees.  If None, the DiaObject's RA is used.
+
+      dec: float or None
+        Given Dec in degrees.  If None, the DiaObject's Dec is used.
+
+      diaobj: snappl.diaobject.DiaObject
+        The object whose ra and dec (degrees) fill a missing coordinate.
+
+    Returns
+    -------
+      astropy.coordinates.SkyCoord
+        The given position.
+
+    """
+    given_ra = diaobj.ra if ra is None else ra
+    given_dec = diaobj.dec if dec is None else dec
+    return SkyCoord( ra=given_ra * u.deg, dec=given_dec * u.deg )
 
 
 def rss_report():
