@@ -1,14 +1,18 @@
-__all__ = [ 'ImageLookupError', 'band_aliases', 'map_band', 'managed_pool', 'rss_report' ]
+__all__ = [ 'ImageLookupError', 'band_aliases', 'config_value_or_default', 'map_band', 'managed_pool', 'rss_report' ]
 
 import contextlib
 import gc
 from multiprocessing import Pool
 import os
+import pathlib
 import resource
 import sys
+import tempfile
 
 import nvtx
+import yaml
 
+from snappl.config import Config
 from snappl.logger import SNLogger
 
 
@@ -62,6 +66,33 @@ def band_aliases( band_input ):
     return aliases
 
 
+def config_value_or_default( config, key, default ):
+    """Get a config setting, or a default with a warning if the config doesn't have it.
+
+    Parameters
+    ----------
+      config: snappl.config.Config
+        The config to read.
+
+      key: str
+        Full name of the setting, e.g. 'photometry.phrosty.sfft.nonlinear_threshold'.
+
+      default: object
+        The value to use if the setting is missing (or null).
+
+    Returns
+    -------
+      object
+        The setting's value, or default.
+
+    """
+    value = config.value( key, None )
+    if value is None:
+        SNLogger.warning( f"{key} is not in the config; using the default {default}" )
+        return default
+    return value
+
+
 def rss_report():
     """Report this process's current and peak resident memory (RSS).
 
@@ -89,6 +120,11 @@ def rss_report():
         return f"RSS {cur_gb:.2f} GB (peak {peak_gb:.2f} GB)"
     except OSError:
         return f"peak RSS {peak_gb:.2f} GB"
+
+
+def _use_config_file( config_path ):
+    """Pool initializer: make the config that managed_pool wrote this worker's default config."""
+    Config.get( config_path, setdefault=True )
 
 
 @contextlib.contextmanager
@@ -125,6 +161,12 @@ def managed_pool( nprocs, wait_label=None, wait_color=0xff8888 ):
 
     You do not need to call close() or join() inside the `with` block;
     leaving the block does it for you.
+
+    Each worker starts with a copy of this process's snappl config,
+    including changes made after the config file was read (such as
+    command-line overrides).  With the spawn and forkserver start
+    methods, workers don't inherit it, and they would otherwise read
+    the config file again or have no config at all (#252).
     """
 
     # Serial mode: nothing to create or clean up
@@ -132,7 +174,11 @@ def managed_pool( nprocs, wait_label=None, wait_color=0xff8888 ):
         yield None
         return
 
-    pool = Pool( nprocs )
+    # The whole config, as this process has it, written to a file each worker reads when it starts.
+    config_dir = tempfile.TemporaryDirectory( prefix='phrosty_pool_config_' )
+    config_path = pathlib.Path( config_dir.name ) / 'config.yaml'
+    config_path.write_text( yaml.safe_dump( Config.get().value() ) )
+    pool = Pool( nprocs, initializer=_use_config_file, initargs=( str( config_path ), ) )
     try:
         yield pool
 
@@ -162,3 +208,4 @@ def managed_pool( nprocs, wait_label=None, wait_color=0xff8888 ):
         # Break reference cycles so the pool's pipes are actually closed now
         del pool
         gc.collect()
+        config_dir.cleanup()
