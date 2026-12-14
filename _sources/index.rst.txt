@@ -26,7 +26,7 @@ Individuals who wish to contribute to phrosty, report issues, or seek support ar
 AI Use Disclosure
 =================
 
-Artificial intelligence (AI) was used to aid in the development of ``phrosty`` for debugging, restructuring, documentation updates, test writing, and minor improvements. AI agents are heavily supervised during ``phrosty`` development, and follow the rules described in the `CLAUDE.md <https://github.com/Roman-Supernova-PIT/phrosty/blob/main/CLAUDE.md>`_ file in the root ``phrosty`` directory. All results are human-vetted. All core analysis code is originally human-written, and the software was designed independently of AI agents. The bulk of the documentation is human-written. The corresponding phrosty JOSS publication (DOI to be updated) is fully human-written.
+Artificial intelligence (AI) was used to aid in the development of ``phrosty`` for debugging, restructuring, documentation updates, test writing, and some performance improvements. AI agents are heavily supervised during ``phrosty`` development, and follow the rules described in the `CLAUDE.md <https://github.com/Roman-Supernova-PIT/phrosty/blob/main/CLAUDE.md>`_ file in the root ``phrosty`` directory. All results are human-vetted. All core analysis code is originally human-written, and the software was designed independently of AI agents. The bulk of the documentation is human-written. The corresponding phrosty JOSS publication (DOI to be updated) is fully human-written.
 
 --------------------------------
 
