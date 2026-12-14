@@ -1171,9 +1171,29 @@ class Pipeline:
                            f"{one_pair['observation_id']} {one_pair['sca']}: {rss_report()}" )
 
     def extract_args_for_stampmaker( self, *args ):
+        """Make a stamp of one original image at the object, then free that image's pixels.
+
+        Parameters
+        ----------
+          args : tuple
+            ( snappl image, stamp directory, stamp file name, data
+            property, PipelineImage ), as built in run().
+
+        Returns
+        -------
+          savepath : pathlib.Path
+            Path of the stamp, from stampmaker().
+
+        """
         snapplimg, diaoutdir, savename, datatype, pipelineimg = args
         partialstamp = partial(stampmaker, self.diaobj.ra, self.diaobj.dec, np.array([100, 100]))
-        return partialstamp(snapplimg, diaoutdir, savename, datatype)
+        try:
+            return partialstamp(snapplimg, diaoutdir, savename, datatype)
+        finally:
+            # stampmaker reads the whole image again, after the subtraction already freed it.  Nothing
+            #   later needs the pixels, and keeping them would copy a full image into every
+            #   make_lightcurve pool task (issue #93).
+            snapplimg.free()
 
     def record_pair_stamp_failure( self, sci_image, templ_image, x ):
         """Record a failure making stamps for a science/template pair.
