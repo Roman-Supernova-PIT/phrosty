@@ -5,12 +5,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Pipeline &#8212; phrosty 0.1.dev1+g51ccc4b5d documentation</title>
+    <title>Pipeline &#8212; phrosty 0.1.dev1+g0813d5ab8 documentation</title>
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=5ecbeea2" />
     <link rel="stylesheet" type="text/css" href="../_static/basic.css?v=5a6b8c39" />
     <link rel="stylesheet" type="text/css" href="../_static/alabaster.css?v=f3bc516d" />
     <link rel="stylesheet" type="text/css" href="../_static/graphviz.css?v=4ae1632d" />
-    <script src="../_static/documentation_options.js?v=75d7c0b8"></script>
+    <script src="../_static/documentation_options.js?v=aff8d4fc"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <link rel="index" title="Index" href="../genindex.html" />
@@ -170,7 +170,7 @@ the photometry.phrosty.catchfailures setting.</p></li>
 <tr class="row-even"><td><p><a class="reference internal" href="#phrosty.pipeline.Pipeline.make_phot_info_dict" title="phrosty.pipeline.Pipeline.make_phot_info_dict"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_phot_info_dict</span></code></a>(sci_image, templ_image)</p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#phrosty.pipeline.Pipeline.phot_at_coords" title="phrosty.pipeline.Pipeline.phot_at_coords"><code class="xref py py-obj docutils literal notranslate"><span class="pre">phot_at_coords</span></code></a>(img, psf[, pxcoords, ap_r, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#phrosty.pipeline.Pipeline.phot_at_coords" title="phrosty.pipeline.Pipeline.phot_at_coords"><code class="xref py py-obj docutils literal notranslate"><span class="pre">phot_at_coords</span></code></a>(img, psf, ap_r[, pxcoords, ...])</p></td>
 <td><p>Do photometry at forced set of pixel coordinates.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#phrosty.pipeline.Pipeline.record_pair_stamp_failure" title="phrosty.pipeline.Pipeline.record_pair_stamp_failure"><code class="xref py py-obj docutils literal notranslate"><span class="pre">record_pair_stamp_failure</span></code></a>(sci_image, ...)</p></td>
@@ -354,7 +354,7 @@ find_decorrelation() has run.</p></li>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="phrosty.pipeline.Pipeline.make_phot_info_dict">
-<span class="sig-name descname"><span class="pre">make_phot_info_dict</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sci_image</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">templ_image</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ap_r</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">3</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/phrosty/pipeline.html#Pipeline.make_phot_info_dict"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#phrosty.pipeline.Pipeline.make_phot_info_dict" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">make_phot_info_dict</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sci_image</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">templ_image</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/phrosty/pipeline.html#Pipeline.make_phot_info_dict"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#phrosty.pipeline.Pipeline.make_phot_info_dict" title="Link to this definition">¶</a></dt>
 <dd><p>”
 Do photometry on a difference image generated from sci_image
 and templ_image. Collect the output in a dictionary.</p>
@@ -363,7 +363,6 @@ and templ_image. Collect the output in a dictionary.</p>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>sci_image</strong> (<a class="reference internal" href="phrosty.pipeline.PipelineImage.html#phrosty.pipeline.PipelineImage" title="phrosty.pipeline.PipelineImage"><em>PipelineImage</em></a>) – science image wrapper</p></li>
 <li><p><strong>temp_image</strong> (<a class="reference internal" href="phrosty.pipeline.PipelineImage.html#phrosty.pipeline.PipelineImage" title="phrosty.pipeline.PipelineImage"><em>PipelineImage</em></a>) – template image wrapper</p></li>
-<li><p><strong>ap_r</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>, </em><em>default 4</em>) – Radius of aperture to use in aperture photometry.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -381,15 +380,15 @@ zeropoint inst_zpt.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="phrosty.pipeline.Pipeline.phot_at_coords">
-<span class="sig-name descname"><span class="pre">phot_at_coords</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">img</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">psf</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pxcoords</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(50,</span> <span class="pre">50)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ap_r</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">3</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fitcoords</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/phrosty/pipeline.html#Pipeline.phot_at_coords"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#phrosty.pipeline.Pipeline.phot_at_coords" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">phot_at_coords</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">img</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">psf</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ap_r</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pxcoords</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(50,</span> <span class="pre">50)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fitcoords</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/phrosty/pipeline.html#Pipeline.phot_at_coords"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#phrosty.pipeline.Pipeline.phot_at_coords" title="Link to this definition">¶</a></dt>
 <dd><p>Do photometry at forced set of pixel coordinates.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>img</strong> (<em>snappl.image.Image</em>) – The image on which to do the photometry</p></li>
 <li><p><strong>psf</strong> (<em>snappl.psf.PSF</em>) – The PSF.</p></li>
+<li><p><strong>ap_r</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Radius, in pixels, of the aperture for inst_aperture_flux.</p></li>
 <li><p><strong>pxcoords</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><em>tuple</em></a><em> of </em><em>(</em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a><em>)</em>) – The position on the image to do the photometry</p></li>
-<li><p><strong>ap_r</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Radius of aperture.</p></li>
 <li><p><strong>fitcoords</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><em>tuple</em></a><em> of </em><em>(</em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>)</em><em>, </em><em>default None</em>) – If given, the PSF fit is centered here instead of at
 pxcoords.  Used with photometry.phrosty.psf.phase_correct,
 where the PSF already has the object’s sub-pixel offset, so
