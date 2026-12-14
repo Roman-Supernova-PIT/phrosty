@@ -2,6 +2,8 @@ import numpy as np
 import pytest # noqa: F401
 import pathlib
 
+from astropy.table import Table
+
 import tox # noqa: F401
 from tox.pytest import init_fixture # noqa: F401
 
@@ -128,7 +130,12 @@ def dia_out_dir( config ):
 
 @pytest.fixture( scope="session" )
 def object_for_tests():
-    return DiaObject.find_objects( collection='ou2024', name=20172782 )[0]
+    # OU2024 transient 20172782, at its position in the test data's SNANA truth table.  Made as a
+    #   'manual' object so that the tests don't need the simdex server to look it up.
+    truth = Table.read( '../photometry_test_data/ou2024/snana_truth/snana_10430.parquet', format='parquet' )
+    row = truth[ truth['id'] == 20172782 ][0]
+    return DiaObject.find_objects( collection='manual', name='20172782', ra=float( row['ra'] ),
+                                   dec=float( row['dec'] ) )[0]
 
 
 @pytest.fixture( scope="session" )

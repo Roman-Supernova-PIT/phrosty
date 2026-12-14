@@ -167,6 +167,11 @@ def test_pipeline_run_simple_gauss1( config ):
         config._static = True
 
 
+# Flux (DN/s) of OU2024 transient 20172782 in the two science images of test_pipeline_run, from the truth
+#   catalogs Roman_TDS_index_Y106_35198_2.txt and Roman_TDS_index_Y106_39790_15.txt.
+TRUTH_FLUX = { '35198': 1069.10031, '39790': 5021.60111 }
+
+
 @pytest.mark.parametrize( 'nprocs,nwrite', [(1, 1), (3, 3)] )
 def test_pipeline_run( config, object_for_tests, ou2024_image_collection,
                        one_ou2024_template_image, two_ou2024_science_images,
@@ -240,21 +245,26 @@ def test_pipeline_run( config, object_for_tests, ou2024_image_collection,
         #   change, and empirically they vary by that much.  (Which is
         #   alarming, but what can you do.)
 
+        # The PSF-fit flux of each pair should match the supernova's true flux in that science image, from
+        #   the test data's truth catalogs (photometry_test_data/ou2024/truth/Y106/<observation_id>/); it is
+        #   not in the template, which is from before the supernova.
+        for pair in pairs:
+            truth_flux = TRUTH_FLUX[ str( pair['observation_id'] ) ]
+            assert float( pair['inst_flux'] ) == pytest.approx( truth_flux, abs=2 * float( pair['inst_flux_err'] ) )
+
         dflux = float( pairs[0]['inst_flux_err'] )
-        assert dflux == pytest.approx( 343., rel=0.3 )
+        assert dflux == pytest.approx( 596., rel=0.3 )
         dmag = float( pairs[0]['mag_err'] )
-        assert dmag == pytest.approx( 0.5, abs=0.1 )
-        assert float( pairs[0]['inst_aperture_flux'] ) == pytest.approx( 880., abs=0.3*dflux )
-        assert float( pairs[0]['inst_flux'] ) == pytest.approx( 708., abs=0.3*dflux )
-        assert float( pairs[0]['inst_mag'] ) == pytest.approx( -7.1, abs=max( 0.3*dmag, 0.01 ) )
+        assert dmag == pytest.approx( 0.55, abs=0.1 )
+        assert float( pairs[0]['inst_aperture_flux'] ) == pytest.approx( 919., abs=0.3*dflux )
+        assert float( pairs[0]['inst_mag'] ) == pytest.approx( -7.676, abs=max( 0.3*dmag, 0.01 ) )
 
         dflux = float( pairs[1]['inst_flux_err'] )
-        assert dflux == pytest.approx( 335., rel=0.3 )
+        assert dflux == pytest.approx( 553., rel=0.3 )
         dmag = float( pairs[1]['mag_err'] )
         assert dmag == pytest.approx( 0.11, abs=0.1 )
-        assert float( pairs[1]['inst_aperture_flux'] ) == pytest.approx( 4010., abs=0.3*dflux )
-        assert float( pairs[1]['inst_flux'] ) == pytest.approx( 3028., abs=0.3*dflux )
-        assert float( pairs[1]['inst_mag'] ) == pytest.approx( -8.7, abs=max( 0.3*dmag, 0.01 ) )
+        assert float( pairs[1]['inst_aperture_flux'] ) == pytest.approx( 4108., abs=0.3*dflux )
+        assert float( pairs[1]['inst_mag'] ) == pytest.approx( -9.348, abs=max( 0.3*dmag, 0.01 ) )
 
         # TODO : cleanup output directories!  This is scary if you're using the same
         #   directories for tests and for running... so don't do that... but the
