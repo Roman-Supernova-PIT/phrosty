@@ -5,12 +5,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Pipeline &#8212; phrosty 0.1.dev1+g0813d5ab8 documentation</title>
+    <title>Pipeline &#8212; phrosty 0.1.dev1+gb623054e6 documentation</title>
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=5ecbeea2" />
     <link rel="stylesheet" type="text/css" href="../_static/basic.css?v=5a6b8c39" />
     <link rel="stylesheet" type="text/css" href="../_static/alabaster.css?v=f3bc516d" />
     <link rel="stylesheet" type="text/css" href="../_static/graphviz.css?v=4ae1632d" />
-    <script src="../_static/documentation_options.js?v=aff8d4fc"></script>
+    <script src="../_static/documentation_options.js?v=0a45488c"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <link rel="index" title="Index" href="../genindex.html" />
@@ -156,7 +156,7 @@ the photometry.phrosty.catchfailures setting.</p></li>
 <td><p>Make stamps from the zero point image, decorrelated difference image, and variance image centered at the location of the supernova.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#phrosty.pipeline.Pipeline.extract_args_for_stampmaker" title="phrosty.pipeline.Pipeline.extract_args_for_stampmaker"><code class="xref py py-obj docutils literal notranslate"><span class="pre">extract_args_for_stampmaker</span></code></a>(*args)</p></td>
-<td><p></p></td>
+<td><p>Make a stamp of one original image at the object, then free that image's pixels.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#phrosty.pipeline.Pipeline.get_psfs" title="phrosty.pipeline.Pipeline.get_psfs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_psfs</span></code></a>()</p></td>
 <td><p>Retrieve PSFs for all snappl.image.Image objects in self.science_images and self.template_images.</p></td>
@@ -298,7 +298,20 @@ at the location of the supernova.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="phrosty.pipeline.Pipeline.extract_args_for_stampmaker">
 <span class="sig-name descname"><span class="pre">extract_args_for_stampmaker</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/phrosty/pipeline.html#Pipeline.extract_args_for_stampmaker"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#phrosty.pipeline.Pipeline.extract_args_for_stampmaker" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
+<dd><p>Make a stamp of one original image at the object, then free that image’s pixels.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>args</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><em>tuple</em></a>) – ( snappl image, stamp directory, stamp file name, data
+property, PipelineImage ), as built in run().</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>savepath</strong> – Path of the stamp, from stampmaker().</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)">pathlib.Path</a></p>
+</dd>
+</dl>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="phrosty.pipeline.Pipeline.get_psfs">
