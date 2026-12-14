@@ -1,18 +1,24 @@
 """Unit tests for how the pipeline reads its inputs: the PSF config and the
 image lookup from the input CSV files.
 
-These use small fakes in place of images, PSFs and image collections, so
-they need no test data.
+Most use small fakes in place of images, PSFs and image collections, so
+they need no test data.  The aperture photometry test reads an OU2024
+image from ../photometry_test_data.
 
 Written by Claude Opus 5.5.
 """
 
+import types
+
 import numpy as np
 import pytest
+from astropy.table import Table
 
 from snappl.config import Config
 from snappl.logger import SNLogger
+from snappl.psf import PSF
 
+from phrosty.imagesubtraction import DQ_STATS_KEYS
 from phrosty.pipeline import Pipeline, PipelineImage
 from phrosty.utils import ImageLookupError
 from phrosty.utils import map_band
@@ -68,6 +74,38 @@ class FakeCollection:
         if path not in self.good:
             raise FileNotFoundError( f'/data/1234/{path} does not exist or is not a regular file.' )
         return FakeImage()
+
+
+class FakePairImage( FakeImage ):
+    """A FakeImage with what make_phot_info_dict reads from a science or template image."""
+
+    def __init__( self, name ):
+        super().__init__()
+        self.name = name
+        self.id = name
+        self.mjd = 60000.
+
+    def get_zeropoint( self, x, y ):
+        return 25.
+
+
+class FakeAstropyWCSHolder:
+    def get_astropy_wcs( self ):
+        return None
+
+
+class FakeDiffImage:
+    """Stands in for the CompressedFITSImage of a difference image or a PSF, without a file."""
+
+    def __init__( self, filepath=None, noisepath=None ):
+        self.data = np.ones( ( 11, 11 ) )
+        self.noise = np.ones( ( 11, 11 ) )
+
+    def get_data( self, which='data', cache=False ):
+        return getattr( self, which )
+
+    def get_wcs( self ):
+        return FakeAstropyWCSHolder()
 
 
 # ======================================================================
@@ -224,3 +262,61 @@ def test_read_csv_all_failed_with_catchfailures( tmp_path ):
     with pytest.raises( ValueError, match='None of the 2 images' ):
         pip._read_csv( csvfile )
     assert len( pip.failures['get_image'] ) == 2
+
+
+# ======================================================================
+# The light-curve aperture: photometry.phrosty.psf.aperture_radius (issue 259)
+
+def test_phot_at_coords_aperture_flux_follows_radius( one_science_image, object_for_tests ):
+    # OU2024 transient 20172782 on the first science image of 20172782_instances_science_2.csv.  On a real image
+    #   there is no exact answer, so check that each radius reaches the aperture photometry: the flux is the one
+    #   ap_phot measures with that radius, and it differs between radii.
+    img = one_science_image
+    x, y = img.get_wcs().world_to_pixel( object_for_tests.ra, object_for_tests.dec )
+    coords = Table( [ [ float( x ) ], [ float( y ) ] ], names=[ 'x', 'y' ] )
+    yy, xx = np.mgrid[ -5:6, -5:6 ]
+    stamp = np.exp( -( xx**2 + yy**2 ) / 2. )
+    psf = PSF.get_psf_object( 'OversampledImagePSF', x=x, y=y, oversample_factor=1., data=stamp / stamp.sum() )
+    pip = Pipeline.__new__( Pipeline )
+
+    fluxes = []
+    for ap_r in ( 2, 3, 5 ):
+        res = pip.phot_at_coords( img, psf, ap_r, pxcoords=( x, y ) )
+        expected = img.ap_phot( coords, ap_r=ap_r )['aperture_sum'][0]
+        assert res['inst_aperture_flux'] == pytest.approx( expected )
+        fluxes.append( res['inst_aperture_flux'] )
+    assert fluxes[0] < fluxes[1] < fluxes[2]
+
+
+def test_make_phot_info_dict_uses_configured_aperture_radius( tmp_path, monkeypatch, capture_get_psf_object ):
+    # 7 is not the old hard-coded 3, so this fails if the radius does not come from the config.
+    config = _psf_config( tmp_path, "      phase_correct: false\n      aperture_radius: 7\n"
+                                    "    dq:\n      flag_npix_max: 0\n"
+                                    "    zeropoint:\n      star_calibrate: false\n" )
+    monkeypatch.setattr( 'phrosty.pipeline.CompressedFITSImage', FakeDiffImage )
+    monkeypatch.setattr( 'phrosty.pipeline.skycoord_to_pixel', lambda coord, wcs: ( 5., 5. ) )
+
+    pip = Pipeline.__new__( Pipeline )
+    pip.config = config
+    pip.diaobj = types.SimpleNamespace( ra=10., dec=0. )
+    ap_r_seen = []
+
+    def fake_phot_at_coords( img, psf, ap_r, pxcoords=( 50, 50 ), fitcoords=None ):
+        ap_r_seen.append( ap_r )
+        return { 'inst_flux': 1., 'inst_flux_err': 0.1, 'inst_aperture_flux': 1., 'inst_mag': 0., 'mag_err': 0.1 }
+
+    pip.phot_at_coords = fake_phot_at_coords
+
+    dq_stats = { key: 0 for key in DQ_STATS_KEYS }
+    dq_stats['flags_npix'] = 1
+    templ_image = types.SimpleNamespace( image=FakePairImage( 'templ' ), dq_stats=dq_stats )
+    sci_image = types.SimpleNamespace( image=FakePairImage( 'sci' ), dq_stats=dq_stats, skyrms=1., subdiag={},
+                                       decorr_psf_phase_path={}, diff_stamp_path={ 'templ': 'diff.fits' },
+                                       diff_var_stamp_path={ 'templ': 'var.fits' },
+                                       decorr_psf_path={ 'templ': 'psf.fits' },
+                                       dzp_star=0., n_zp_stars=0, zp_flag=False )
+
+    results = pip.make_phot_info_dict( sci_image, templ_image )
+
+    assert ap_r_seen == [ 7 ]
+    assert results['success']

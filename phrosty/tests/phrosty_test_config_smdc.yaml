@@ -82,3 +82,4 @@ photometry:
       type: gaussian
       params: {'sigmax': 0.43, 'sigmay': 0.43}
       phase_correct: true
+      aperture_radius: 3

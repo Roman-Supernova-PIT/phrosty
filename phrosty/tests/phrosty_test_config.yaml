@@ -80,6 +80,7 @@ photometry:
       #   supernova's true flux (#250).  A stand-in until the tests use the images' own PSF.
       params: {'sigmax': 1.0, 'sigmay': 1.0}
       phase_correct: true
+      aperture_radius: 3
 
   paths:
     spectra1d: /dev/null

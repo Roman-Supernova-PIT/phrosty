@@ -930,7 +930,7 @@ class Pipeline:
                                    aperture_radius=diag_cfg['aperture_radius'],
                                    nstars_max=diag_cfg['nstars_max'] )
 
-    def phot_at_coords( self, img, psf, pxcoords=(50, 50), ap_r=3, fitcoords=None ):
+    def phot_at_coords( self, img, psf, ap_r, pxcoords=(50, 50), fitcoords=None ):
         """Do photometry at forced set of pixel coordinates.
 
         Parameters
@@ -941,11 +941,11 @@ class Pipeline:
           psf: snappl.psf.PSF
             The PSF.
 
+          ap_r: float
+            Radius, in pixels, of the aperture for inst_aperture_flux.
+
           pxcoords: tuple of (int, int)
             The position on the image to do the photometry
-
-          ap_r: float
-            Radius of aperture.
 
           fitcoords: tuple of (float, float), default None
             If given, the PSF fit is centered here instead of at
@@ -1003,7 +1003,7 @@ class Pipeline:
 
         return results_dict
 
-    def make_phot_info_dict( self, sci_image, templ_image, ap_r=3 ):
+    def make_phot_info_dict( self, sci_image, templ_image ):
         """"
         Do photometry on a difference image generated from sci_image
         and templ_image. Collect the output in a dictionary.
@@ -1015,9 +1015,6 @@ class Pipeline:
 
           temp_image: PipelineImage
             template image wrapper
-
-          ap_r: float, default 4
-             Radius of aperture to use in aperture photometry.
 
         Returns
         -------
@@ -1116,8 +1113,8 @@ class Pipeline:
                                     data=psf_img.data )
 
             SNLogger.debug( "...make_phot_info_dict doing photometry" )
-            results_dict.update( self.phot_at_coords( diff_img, psf, pxcoords=pxcoords, ap_r=ap_r,
-                                                      fitcoords=fitcoords ) )
+            ap_r = self.config.value( 'photometry.phrosty.psf.aperture_radius' )
+            results_dict.update( self.phot_at_coords( diff_img, psf, ap_r, pxcoords=pxcoords, fitcoords=fitcoords ) )
             # Add additional info to the results dictionary so it can be merged into a nice file later.
             SNLogger.debug( "...make_phot_info_dict getting zeropoint" )
 

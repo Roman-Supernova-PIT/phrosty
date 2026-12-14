@@ -543,6 +543,7 @@ PSF settings:
   * ``STPSF``: All parameters are optional. ``sed``, ``stamp_size``.
 
 * ``photometry.phrosty.psf.phase_correct`` toggles phase-corrected PSF photometry. The default is ``true``. An object is rarely at the center of a pixel, and the Roman Space Telescope's pixels undersample its PSF, so shifting a PSF model made for the pixel center to the object's position biases the measured flux by an amount that depends on where in the pixel the object is. With ``phase_correct``, ``phrosty`` renders the science PSF at the object's sub-pixel position, cross-convolves it with the template PSF and applies the same decorrelation as to the difference image, and fits that model centered on the pixel holding the object. The photometry is then done on the full difference image instead of the stamp. With ``false``, ``phrosty`` fits the decorrelated PSF made for the pixel center, shifted to the object's position.
+* ``photometry.phrosty.psf.aperture_radius`` is the radius, in pixels, of the aperture used for aperture photometry on the final decorrelated difference image. The associated flux is in the ``aperture_flux`` and ``inst_aperture_flux`` columns of the light curve, and it is also used as the initial flux for the PSF fit. The default is 3.
 
 DQ flag settings:
 
@@ -551,7 +552,7 @@ Each pixel of a Roman Space Telescope image carries data quality (DQ) flags. ``p
 Filling throws away the pixel's measured value. On the core of the transient, the nearest good pixels are in the wings, so filling removes light from the transient before subtraction, and its flux reads low. Nothing in the photometry itself can see this, so the light curve records the DQ flags at the object (see the ``sci_`` and ``templ_`` flag columns and ``dq_flag`` below).
 
 * ``photometry.phrosty.dq.ignore_flags`` is the list of DQ flag names (from ``roman_datamodels.dqflags.pixel``) that do *not* make a pixel bad. Every other flag does. The default is ``[WARM, LOW_QE, PERSISTENCE, JUMP_DET, UNRELIABLE_SLOPE]``. This is the list that ``sidecar`` uses, plus ``UNRELIABLE_SLOPE``: on Roman Space Telescope data, fixed patches of ``UNRELIABLE_SLOPE`` pixels can hold normal data, and filling them on a transient's core loses its flux (see `issue #246 <https://github.com/Roman-Supernova-PIT/phrosty/issues/246>`__). Recent ``romancal`` versions can also set ``JUMP_DET`` on the cores of moderately bright sources. ``phrosty`` used only ``[WARM, LOW_QE]`` before this was a setting. A name that isn't a DQ flag is skipped, with a warning in the log.
-* ``photometry.phrosty.dq.flag_radius`` is the radius, in pixels, of the circle around the object in which the DQ flags are summarized for the light curve. The default is 3, the same as ``sidecar`` and as the ``aperture_flux`` aperture. A pixel is in the circle if its center is. Near the edge of an image, only the part of the circle on the image counts.
+* ``photometry.phrosty.dq.flag_radius`` is the radius, in pixels, of the circle around the object in which the DQ flags are summarized for the light curve. The default is 3, the same as ``sidecar`` and as the default ``photometry.phrosty.psf.aperture_radius``. A pixel is in the circle if its center is. Near the edge of an image, only the part of the circle on the image counts.
 * ``photometry.phrosty.dq.flag_npix_max``: ``dq_flag`` is set when the science or the template image has more than ``flag_npix_max`` bad pixels in that circle. The default is 0, which is the same cut that ``sidecar`` uses to reject detections.
 
 Zeropoint settings:
@@ -649,7 +650,7 @@ The columns in the output ``pq`` files are:
 * ``sci_id``, ``templ_id``: the IDs of the science and template images.
 * ``templ_observation_id``: the observation ID of the template image.
 * ``templ_sca``: the detector (SCA) of the template image.
-* ``aperture_flux``: the flux of the object in a 3 pixel radius aperture on the difference image, after background subtraction, in nJy.
+* ``aperture_flux``: the flux of the object in an aperture of radius ``photometry.phrosty.psf.aperture_radius`` (3 pixels by default) on the difference image, after background subtraction, in nJy.
 * ``mag``: the AB magnitude ``-2.5 log10( flux ) + zpt``, which is the same as ``inst_mag + inst_zpt``. It is NaN if ``flux`` is negative.
 * ``mag_err``: the uncertainty on ``mag``. It is also the uncertainty on ``inst_mag``, because adding a zeropoint doesn't change the uncertainty of a magnitude.
 * ``inst_flux``: the flux that the PSF fit returns, in DN/s, with no zeropoint applied. Toggling ``photometry.phrosty.zeropoint.star_calibrate`` doesn't change it. ``inst_zpt`` is the zeropoint that goes with it, and ``flux`` is ``inst_flux`` converted to nJy with that zeropoint.
