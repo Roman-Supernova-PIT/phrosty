@@ -76,7 +76,9 @@ photometry:
 
     psf:
       type: gaussian
-      params: {'sigmax': 0.43, 'sigmay': 0.43}
+      # About as wide as the PSF of the OU2024 test images; with 0.43 the PSF fit measured only ~60% of the
+      #   supernova's true flux (#250).  A stand-in until the tests use the images' own PSF.
+      params: {'sigmax': 1.0, 'sigmay': 1.0}
       phase_correct: true
 
   paths:
