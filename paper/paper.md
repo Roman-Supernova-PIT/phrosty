@@ -85,7 +85,7 @@ bibliography: paper.bib
 # Summary
 NASA’s Nancy Grace Roman Space Telescope (_Roman_) will provide an opportunity to study dark energy with unprecedented precision using several techniques, including measurements of Type Ia Supernovae (SNe Ia). Here, we present `phrosty` (PHotometry for ROman with SFFT for tYpe Ia supernovae): a difference imaging pipeline for measuring the brightness of transient point sources in the sky, primarily SNe Ia, using _Roman_ data. `phrosty` is written in Python. We implement a GPU-accelerated version of the Saccadic Fast Fourier Transform (SFFT) method for difference imaging. 
 
-# Statement of need
+# Statement of need and state of the field
 
 The Nancy Grace Roman Space Telescope (_Roman_) is NASA’s latest flagship mission, launched in August 2026. It is designed for wide-field near-infrared (NIR) observations [@spergel2013; @spergel2015; @akeson2019]. There will be several core community surveys that focus on different scientific goals; the High Latitude Time Domain Survey (HLTDS) is one such core survey and is optimized for transient astronomy, which is the study of astronomical objects that change over time. One of the survey's key goals is to collect data for a cosmological analysis with Type Ia Supernovae (SNe Ia). The core component of this survey will last two years, and have a cumulative 3792 hours of exposure time. The survey will yield an average of 241 files from imaging mode observations per day, which totals to approximately 0.4 TB of data [@rotacreport]. 
 
@@ -93,7 +93,7 @@ Cosmological studies with SNe Ia require extraction of SN Ia light curves from i
 
 _Roman_ images pose several analytical challenges: (1) the large quantity of data that will be returned on a regular basis, and (2) the spatially-dependent nature of the image properties as a function of location on the detector [@aldoroty2025], which directly affects ease of (3) obtaining the required <1\% flux precision on SN Ia measurements. `phrosty` is a DIA and forced photometry pipeline that addresses these challenges. We integrate the saccadic fast fourier transform (SFFT) method for difference imaging analysis (DIA, [@sfft; @sfftjwst]), which uses a flexible delta basis function that can accommodate Roman’s spatially-varying point spread function (PSF). `phrosty` uses both GPU and CPU computation; this architecture has been carefully chosen to address the challenge of processing the large quantity of survey data within a reasonable amount of time. This software was built for use in the _Roman_ Supernova Project Infrastructure Team (SN PIT) pipeline, but was designed with community use as a priority. Because _Roman_ software is currently under development, there is no similar publicly available package that takes _Roman_ images as input and outputs light curves. We test our software using the @openuniverse simulations; a subsequent publication will detail the accuracy and precision of our methods, as well as demonstrate use on real data.
 
-# Pipeline overview
+# Pipeline overview and software design
 
 ## Pipeline steps
 
@@ -107,7 +107,7 @@ _Roman_ images pose several analytical challenges: (1) the large quantity of dat
 \begin{figure}
    \centering
    \includegraphics[width=0.5\textwidth]{20172782_lc.pdf}
-   \caption{An example light curve, generated using the output of `phrosty`. Circles indicate measured output from `phrosty`, and solid lines are the known simulated light curve from OpenUniverse. The measurements are zeropointed to the simulated light curve, and a Gaussian PSF was used.}
+   \caption{An example light curve, generated using the output of \texttt{phrosty}. Circles indicate measured output from \texttt{phrosty}, and solid lines are the known simulated light curve from OpenUniverse. The measurements are zeropointed to the simulated light curve, and a Gaussian PSF was used.}
    \label{fig:lc}
 \end{figure}
 
@@ -142,7 +142,7 @@ Steps 3--6 are part of the SFFT algorithm. The steps that are not GPU-accelerate
 \begin{figure}
    \centering
    \includegraphics[width=0.99\textwidth]{codeprofiles.pdf}
-   \caption{Run times gathered through NVIDIA Nsight Systems profiling for `phrosty` using the `cupy` backend, run on the NVIDIA Curiosity and NERSC Perlmutter clusters. Each profile shows the end-to-end processing of two OpenUniverse images containing SN 20172782 (Figure \ref{fig:lc}). Color bars represent functions in `phrosty`, including calls to external libraries. Shades of purple are always CPU processes; shades of orange and red may be GPU or CPU. Gray hatched areas are other computing processes. This profile excludes functionality from the `zeropoint` and `diagnostics` modules, and similarly excludes correcting the sub-pixel position of the PSF.}
+   \caption{Run times gathered through NVIDIA Nsight Systems profiling for \texttt{phrosty} using the \texttt{cupy} backend, run on the NVIDIA Curiosity and NERSC Perlmutter clusters. Each profile shows the end-to-end processing of two OpenUniverse images containing SN 20172782 (Figure \ref{fig:lc}). Color bars represent functions in \texttt{phrosty}, including calls to external libraries. Shades of purple are always CPU processes; shades of orange and red may be GPU or CPU. Gray hatched areas are other computing processes. This profile excludes functionality from the \texttt{zeropoint} and \texttt{diagnostics} modules, and similarly excludes correcting the sub-pixel position of the PSF.}
    \label{fig:codeprofile}
 \end{figure}
 
@@ -154,9 +154,17 @@ We note that for the first time each GPU function is used (i.e., for the first i
 
 # Future development
 
-The version of `phrosty` presented in this work is a prototype. It will continue to be developed flexibly as _Roman_ infrastructure is added and evolves. Updated versions of `phrosty` will be announced in subsequent publications or releases. `phrosty` is capable of ingesting both the legacy FITS file format as well as _Roman_'s new ASDF file format [@asdf]. Further, it has been successfully tested on real _Roman_ data. However, all image outputs are FITS. Thus, later versions of `phrosty` will need to be made fully compatible with ASDF files. `phrosty` will also be kept up-to-date with the latest relevant calibration data from _Roman_. This includes, but is not limited to, the PSFs discussed in Section~\ref{sec:gpu} as well as data quality flag treatment. These components of the analysis will be crucial in achieving the required $<1\%$ flux precision from PSF photometry.
+The version of `phrosty` presented in this work is a prototype. It will continue to be developed flexibly as _Roman_ infrastructure is added and evolves. Updated versions of `phrosty` will be announced in subsequent publications or releases. `phrosty` is capable of ingesting both the legacy FITS file format as well as _Roman_'s new ASDF file format [@asdf]. Further, it has been successfully tested on real _Roman_ data. However, all image outputs are FITS. Thus, later versions of `phrosty` will need to be made fully compatible with ASDF files. `phrosty` will also be kept up-to-date with the latest relevant calibration data from _Roman_. This includes, but is not limited to, the PSFs discussed in Section \ref{sec:gpu} as well as data quality flag treatment. These components of the analysis will be crucial in achieving the required $<1\%$ flux precision from PSF photometry.
 
 The largest barrier to `phrosty`'s community accessibility is the computational resources it requires. Although it is fast (Figure \ref{fig:codeprofile}), the GPU backend uses nearly 40 GB of GPU memory for a single object because fast fourier transforms (FFTs) are inherently memory-intensive operations due to the large linear system it solves [@sfft]. Similarly, the `numpy` backend uses a minimum of 45 GB CPU memory. Thus, it requires access to expensive computing resources, which are not always available to the entire astronomical community, especially given the skyrocketing cost of hardware in light of the recent AI boom. Although we do not expect `phrosty` to ever require more resources than it demands in its current status, one of our priority goals for future development is to reduce `phrosty`'s memory consumption. 
+
+# Research impact statement
+
+`phrosty` is a critical part of the _Roman_ Supernova Project Infrastructure Team (SN PIT) pipeline, which will deliver data products to the astronomical community that enable Type Ia Supernova (SN Ia) cosmological analysis. `phrosty` light curves will be delivered directly to the community for all SNe Ia discovered by the SN PIT, and will also feed into subsequent portions of the SN PIT pipeline for downstream analysis and data product development.
+
+# AI usage disclosure
+
+Artificial intelligence (AI) was used to aid in the development of `phrosty` for debugging, restructuring, documentation updates, test writing, and some performance improvements. AI agents are heavily supervised during `phrosty` development, and follow the rules described in the CLAUDE.md file in the root `phrosty` directory. All results are human-vetted. All core analysis code is originally human-written, and the software was designed independently of AI agents. The bulk of the documentation is human-written. The text in this publication is fully human-written. The authors used Claude Opus 5.5.
 
 # Acknowledgements
 
