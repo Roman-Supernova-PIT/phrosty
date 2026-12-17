@@ -1,0 +1,1 @@
+Clean up the temporary folder: ``sky_subtract`` deletes its uncompressed copy of each image, and ``remove_temp_dir`` now defaults to ``true`` and deletes the run's own temporary folder at the end of the run, also when the run fails. Results do not change.

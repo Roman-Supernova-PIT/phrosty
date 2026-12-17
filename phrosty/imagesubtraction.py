@@ -280,7 +280,7 @@ def sky_subtract( img, ignore_flags, temp_dir=None,
     tmpdetmaskpath = temp_dir / f"{barf}_detmask.fits"
     origimg = img
     if isinstance( origimg, snappl.image.CompressedFITSImage ):
-        img = origimg.uncompressed_version( include=["data"] )
+        img = origimg.uncompressed_version( include=["data"], temp_dir=temp_dir )
         hdr = img.get_fits_header()
     elif isinstance( origimg, snappl.image.RomanDatamodelImage ):
         # The next few lines that make the header are stolen from sidecar.
@@ -310,7 +310,13 @@ def sky_subtract( img, ignore_flags, temp_dir=None,
 
     SNLogger.debug( "Interpolate over bad pixels...")
     # NOTE: Make interp_mask do something at a later time.
-    interp_data, _ = interpolate_over_bad_pixels(img.data, origimg.flags, ignore_flags)
+    try:
+        interp_data, _ = interpolate_over_bad_pixels(img.data, origimg.flags, ignore_flags)
+    finally:
+        # The single-HDU copy of the data is not needed after this, and each one is a full image
+        #   on disk (#141).
+        if img.path != origimg.path:
+            img.path.unlink( missing_ok=True )
 
     SNLogger.debug( "Beginning sky subtraction..." )
     # We should talk about where radius_cut_detmask should go now that I have gotten
