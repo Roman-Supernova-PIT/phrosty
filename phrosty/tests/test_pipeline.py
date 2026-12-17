@@ -10,6 +10,7 @@ import astropy.units as u
 
 
 from phrosty.pipeline import Pipeline
+from snappl.config import Config
 from snappl.diaobject import DiaObject
 from snappl.imagecollection import ImageCollection
 from snappl.lightcurve import Lightcurve
@@ -620,3 +621,82 @@ def test_original_image_freed_after_stamp( config ):
         in_path.unlink( missing_ok=True )
         if stamp_path is not None:
             stamp_path.unlink( missing_ok=True )
+
+
+def _small_pipeline( name ):
+    """A Pipeline on one small synthetic image, used as both science and template image.
+
+    Parameters
+    ----------
+      name : str
+        Name of the manual DiaObject, and stem of the image file written under system.paths.temp_dir.
+
+    Returns
+    -------
+      pip : Pipeline
+      paths : list of pathlib.Path
+        The image and flags files; the caller deletes them.
+    """
+    ra, dec = 120., -13.
+    obj = DiaObject.find_objects( collection='manual', name=name, ra=ra, dec=dec )[0]
+    imgwcs = WCS( naxis=2 )
+    imgwcs.wcs.ctype = [ 'RA---TAN', 'DEC--TAN' ]
+    imgwcs.wcs.crval = [ ra, dec ]
+    imgwcs.wcs.crpix = [ 100.5, 100.5 ]
+    imgwcs.wcs.cdelt = [ -0.11 / 3600., 0.11 / 3600. ]
+    rng = np.random.default_rng( 141 )
+    imdata = rng.normal( 100., 10., ( 200, 200 ) ).astype( np.float32 )
+
+    scratchdir = pathlib.Path( Config.get().value( 'system.paths.temp_dir' ) )
+    in_path = scratchdir / f'{name}.fits'
+    flags_path = scratchdir / f'{name}_flags.fits'
+    fits.writeto( in_path, imdata, header=imgwcs.to_header(), overwrite=True )
+    fits.writeto( flags_path, np.zeros( imdata.shape, dtype=np.uint32 ), overwrite=True )
+    img = CompressedFITSImage( full_filepath=in_path, flagspath=flags_path )
+    pip = Pipeline( obj, None, 'Y106', science_images=[ img ], template_images=[ img ], backend='numpy' )
+    return pip, [ in_path, flags_path ]
+
+
+def test_temp_dir_removed_after_run( config ):
+    """With remove_temp_dir, a run deletes its own temporary directory when it ends (#141)."""
+    config._static = False
+    orig_star_check = config.value( 'photometry.phrosty.zeropoint.star_check' )
+    orig_keep_intermediate = config.value( 'photometry.phrosty.keep_intermediate' )
+    paths = []
+    try:
+        # The synthetic image has no stars to check zeropoints against.
+        config.set_value( 'photometry.phrosty.zeropoint.star_check', False )
+        # Writing intermediates fails when the run stops before subtract (#271).
+        config.set_value( 'photometry.phrosty.keep_intermediate', False )
+        pip, paths = _small_pipeline( 'obj_temp_dir_success' )
+        assert pip.temp_dir.is_dir()
+
+        pip( through_step='sky_subtract' )
+
+        assert not pip.temp_dir.exists()
+    finally:
+        config.set_value( 'photometry.phrosty.zeropoint.star_check', orig_star_check )
+        config.set_value( 'photometry.phrosty.keep_intermediate', orig_keep_intermediate )
+        config._static = True
+        for path in paths:
+            path.unlink( missing_ok=True )
+
+
+def test_temp_dir_removed_after_failed_run( config, monkeypatch ):
+    """With remove_temp_dir, a run that raises still deletes its temporary directory, and the exception
+    reaches the caller (#141)."""
+    pip, paths = _small_pipeline( 'obj_temp_dir_failure' )
+    try:
+        def write_then_fail():
+            ( pip.temp_dir / 'leftover.fits' ).touch()
+            raise RuntimeError( "sky subtraction failed on purpose" )
+
+        monkeypatch.setattr( pip, 'sky_sub_all_images', write_then_fail )
+
+        with pytest.raises( RuntimeError, match="on purpose" ):
+            pip()
+
+        assert not pip.temp_dir.exists()
+    finally:
+        for path in paths:
+            path.unlink( missing_ok=True )

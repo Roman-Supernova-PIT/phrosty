@@ -13,7 +13,7 @@ photometry:
   phrosty:
     verbose: true
     keep_intermediate: true
-    remove_temp_dir: false
+    remove_temp_dir: true
     mem_trace: true
     nprocs: 1
     nwrite: 1

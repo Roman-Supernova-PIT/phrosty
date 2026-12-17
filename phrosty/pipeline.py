@@ -1553,27 +1553,43 @@ class Pipeline:
 
         fitsio.write( savepath, data, header=hdr_dict, clobber=True )
 
-    def clear_contents( self, directory ):
-        """Delete contents of a directory. Used to clear temporary
-        files.
+    def remove_run_temp_dir( self ):
+        """Delete this run's temporary directory and everything in it.
+
+        The directory is the run's own ``<system.paths.temp_dir>/<uuid>``, so nothing else is removed.  A failure
+        to delete is logged instead of raised, so that it can neither fail a run that worked nor hide the
+        exception of a run that failed.
+        """
+        try:
+            shutil.rmtree( self.temp_dir )
+        except OSError as e:
+            SNLogger.warning( f"Could not delete the temporary directory {self.temp_dir}: {e}" )
+
+    def __call__( self, through_step=None ):
+        """Run the pipeline, then delete its temporary directory if remove_temp_dir is set.
+
+        The temporary directory is deleted also when a step raises; the exception still reaches the caller.
 
         Parameters
         ----------
-        directory : pathlib.Path
-            Path to directory to empty.
+          through_step: str, default None
+             Which step to run through?  Runs them all if not given.  See run_steps.
+
+        Returns
+        -------
+          ltcvpath : pathlib.Path or None
+            The path to the output lightcurve file if make_lightcurve
+            was run, otherwise None.
+
         """
-        for f in directory.iterdir():
-            try:
-                if f.is_dir():
-                    shutil.rmtree( f )
-                else:
-                    f.unlink()
+        try:
+            return self.run_steps( through_step )
+        finally:
+            if self.remove_temp_dir:
+                self.remove_run_temp_dir()
 
-            except Exception as e:
-                print( f'Oops! Deleting {f} from {directory} did not work.\nReason: {e}' )
-
-    def __call__( self, through_step=None ):
-        """Run the pipeline.
+    def run_steps( self, through_step=None ):
+        """Run the pipeline steps.
 
         Parameters
         ----------
@@ -2014,9 +2030,6 @@ class Pipeline:
                 # plt.savefig('/home/aperture_stamp.pdf')
             if self.mem_trace:
                 SNLogger.info( f"Memory after make_lightcurve: {rss_report()}" )
-
-        if self.remove_temp_dir:
-            self.clear_contents( self.temp_dir )
 
         if self.catchfailures:
             if np.sum( [len(x) for x in self.failures.values()] ) > 0:

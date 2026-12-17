@@ -242,3 +242,24 @@ def test_dq_flagged():
     assert dq_flagged( stats( 3 ), stats( 0 ), 2 )
     assert dq_flagged( stats( 0, npix=0 ), stats( 0 ), 0 )        # the science image wasn't measured
     assert dq_flagged( stats( 0 ), stats( 0, npix=0 ), 5 )        # the template wasn't measured
+
+
+def test_sky_subtract_leaves_only_its_outputs( config, tmp_path ):
+    """sky_subtract deletes the uncompressed copy of a compressed image (#141).
+
+    Only the sky-subtracted image and the detection mask, which the caller cleans up, stay in temp_dir.
+    """
+    in_path = tmp_path / "in.fits"
+    flags_path = tmp_path / "flags.fits"
+    temp_dir = tmp_path / "temp"
+    temp_dir.mkdir()
+
+    rng = random.default_rng( 141 )
+    fits.writeto( in_path, rng.normal( 100., 10., ( 256, 256 ) ) )
+    fits.writeto( flags_path, np.zeros( ( 256, 256 ), dtype=np.uint32 ) )
+    img = CompressedFITSImage( full_filepath=in_path, flagspath=flags_path )
+
+    subim, detmask, _skymedrms = phrosty.imagesubtraction.sky_subtract(
+        img, config.value( 'photometry.phrosty.dq.ignore_flags' ), temp_dir=temp_dir )
+
+    assert set( temp_dir.iterdir() ) == { subim.path, detmask.path }
