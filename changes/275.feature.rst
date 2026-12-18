@@ -1,0 +1,1 @@
+Pass the image to ``PSF.get_psf_object``, so PSF types that need it (``image_epsf``, ``romandatamodel_psf``) work from the config.
