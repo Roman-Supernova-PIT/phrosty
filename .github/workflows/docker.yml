@@ -1,7 +1,7 @@
 name: docker
 
-# Builds the CPU image on pull requests, so a broken build shows up there, and publishes it to
-# ghcr.io/roman-supernova-pit/phrosty from main and from version tags.
+# Builds the CPU and CUDA images on pull requests, so a broken build shows up there, and publishes them to
+# ghcr.io/roman-supernova-pit/phrosty from main and from version tags; the CUDA tags end in -cuda.
 on:
   push:
     branches: [main]
@@ -16,6 +16,10 @@ concurrency:
 jobs:
   image:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [cpu, cuda]
     permissions:
       contents: read
       packages: write
@@ -30,6 +34,9 @@ jobs:
         uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051  # v5.10.0
         with:
           images: ghcr.io/roman-supernova-pit/phrosty
+          flavor: |
+            latest=false
+            suffix=${{ matrix.backend == 'cuda' && '-cuda' || '' }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
@@ -46,8 +53,9 @@ jobs:
         with:
           context: .
           platforms: linux/amd64
+          build-args: BACKEND=${{ matrix.backend }}
           push: ${{ env.PUBLISH == 'true' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.backend }}
+          cache-to: type=gha,scope=${{ matrix.backend }},mode=max
