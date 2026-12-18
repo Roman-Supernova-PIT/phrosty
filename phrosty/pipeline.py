@@ -249,6 +249,7 @@ class PipelineImage:
                                             band=self.image.band,
                                             observation_id=self.image.observation_id,
                                             sca=self.image.sca,
+                                            image=self.image,
                                             **psfparams )
         return self.psfobj
 
